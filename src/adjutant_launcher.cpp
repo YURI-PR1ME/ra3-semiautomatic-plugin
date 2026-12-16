@@ -1,0 +1,557 @@
+// RA3 AI 副官 v2.0 启动器 · 副官战术指挥
+// 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
+
+#include <windows.h>
+#include <tlhelp32.h>
+#include <shellapi.h>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+// ---------------------------------------------------------------- simple log
+static void LogLine(const char* fmt, ...) {
+    char path[MAX_PATH] = {0};
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    char* slash = strrchr(path, '\\');
+    if (slash) slash[1] = 0; else path[0] = 0;
+    strncat(path, "adjutant_launcher.log", MAX_PATH - strlen(path) - 1);
+    FILE* f = fopen(path, "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+
+static bool IsElevated() {
+    HANDLE hTok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hTok)) return false;
+    TOKEN_ELEVATION te = {};
+    DWORD sz = 0;
+    bool ok = GetTokenInformation(hTok, TokenElevation, &te, sizeof(te), &sz) &&
+              te.TokenIsElevated;
+    CloseHandle(hTok);
+    return ok;
+}
+
+static void TryEnableDebugPrivilege() {
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &tok))
+        return;
+    LUID luid;
+    if (LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &luid)) {
+        TOKEN_PRIVILEGES tp = {};
+        tp.PrivilegeCount = 1;
+        tp.Privileges[0].Luid = luid;
+        tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+        AdjustTokenPrivileges(tok, FALSE, &tp, sizeof(tp), nullptr, nullptr);
+    }
+    CloseHandle(tok);
+}
+
+static int IntegrityRid() {
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return -1;
+    BYTE buf[256];
+    DWORD sz = 0;
+    int rid = -1;
+    if (GetTokenInformation(tok, TokenIntegrityLevel, buf, sizeof(buf), &sz)) {
+        TOKEN_MANDATORY_LABEL* tml = (TOKEN_MANDATORY_LABEL*)buf;
+        PSID sid = tml->Label.Sid;
+        DWORD* sub = (DWORD*)GetSidSubAuthority(sid, *GetSidSubAuthorityCount(sid) - 1);
+        if (sub) rid = (int)*sub;
+    }
+    CloseHandle(tok);
+    return rid;
+}
+
+static int SeDebugAttr() {
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return -1;
+    LUID luid;
+    int attr = -2;
+    if (LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &luid)) {
+        DWORD sz = 0;
+        GetTokenInformation(tok, TokenPrivileges, nullptr, 0, &sz);
+        BYTE* buf = (BYTE*)malloc(sz);
+        if (buf && GetTokenInformation(tok, TokenPrivileges, buf, sz, &sz)) {
+            TOKEN_PRIVILEGES* tp = (TOKEN_PRIVILEGES*)buf;
+            for (DWORD i = 0; i < tp->PrivilegeCount; ++i) {
+                if (tp->Privileges[i].Luid.LowPart == luid.LowPart &&
+                    tp->Privileges[i].Luid.HighPart == luid.HighPart) {
+                    attr = (int)tp->Privileges[i].Attributes;
+                }
+            }
+        }
+        free(buf);
+    }
+    CloseHandle(tok);
+    return attr;
+}
+
+// ------------------------------------------------------------ control block
+#include "control.h"
+
+static const wchar_t* kProcName = L"ra3_1.12.game";
+static HWND g_status = nullptr;
+static HWND g_btnInject = nullptr;
+static HWND g_btnAttach = nullptr;
+static HWND g_btnDetach = nullptr;
+static HWND g_btnPanel = nullptr;
+static HWND g_btnPause = nullptr;
+static HWND g_mode = nullptr;
+static HWND g_combo = nullptr;
+static DWORD g_pid = 0;
+static bool g_dllLoaded = false;
+static CtrlBlock g_last = {};
+
+// ------------------------------------------------------------------ helpers
+struct FindWinCtx { DWORD pid; HWND hwnd; };
+
+static BOOL CALLBACK FindGameWindowCb(HWND h, LPARAM lp) {
+    if (!IsWindowVisible(h)) return TRUE;
+    wchar_t title[256] = {0};
+    GetWindowTextW(h, title, 256);
+    if (wcsstr(title, L"Red Alert 3") || wcsstr(title, L"Command & Conquer")) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (pid) {
+            ((FindWinCtx*)lp)->pid = pid;
+            ((FindWinCtx*)lp)->hwnd = h;
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static DWORD FindGamePidByWindow() {
+    FindWinCtx ctx = {0};
+    EnumWindows(FindGameWindowCb, (LPARAM)&ctx);
+    return ctx.pid;
+}
+
+static HWND FindGameWindow() {
+    FindWinCtx ctx = {0};
+    EnumWindows(FindGameWindowCb, (LPARAM)&ctx);
+    return ctx.hwnd;
+}
+
+static DWORD FindGamePid() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe;
+        pe.dwSize = sizeof(pe);
+        DWORD pid = 0;
+        if (Process32FirstW(snap, &pe)) {
+            do {
+                if (_wcsicmp(pe.szExeFile, kProcName) == 0) {
+                    pid = pe.th32ProcessID;
+                    break;
+                }
+            } while (Process32NextW(snap, &pe));
+        }
+        CloseHandle(snap);
+        if (pid) return pid;
+    }
+    return FindGamePidByWindow();
+}
+
+static bool IsDllLoaded(DWORD pid) {
+    if (!pid) return false;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    MODULEENTRY32W me;
+    me.dwSize = sizeof(me);
+    bool found = false;
+    if (Module32FirstW(snap, &me)) {
+        do {
+            if (_wcsicmp(me.szModule, L"adjutant.dll") == 0 || _wcsicmp(me.szModule, L"adjutant_v2.dll") == 0) {
+                found = true;
+                break;
+            }
+        } while (Module32NextW(snap, &me));
+    }
+    CloseHandle(snap);
+    return found;
+}
+
+static void ChooseNext(bool enabled) {
+    if (!WriteNext(g_pid, enabled))
+        MessageBoxW(nullptr, L"下局设置未写入，请查看启动器的连接状态。", L"RA3 AI 副官", MB_ICONWARNING);
+}
+
+static void ChooseDifficulty() {
+    if (!g_combo) return;
+    LRESULT sel = SendMessageW(g_combo, CB_GETCURSEL, 0, 0);
+    if (sel < 0) return;
+    if (!WriteDifficulty(g_pid, (LONG)sel))
+        MessageBoxW(nullptr, L"难度设置未写入，请查看启动器的连接状态。", L"RA3 AI 副官", MB_ICONWARNING);
+}
+
+static bool StatusFromGame(DWORD pid) {
+    CtrlBlock status{};
+    if (!pid || ReadCtrl(&status) != ERROR_SUCCESS) return false;
+    return status.version == STATUS_VERSION && status.process == (LONG)pid;
+}
+
+// Fallback injection when OpenProcess is denied: SetWindowsHookEx with a
+// WH_GETMESSAGE hook on the game's GUI thread makes Windows load this DLL
+// into the game (no OpenProcess / WriteProcessMemory needed).
+static bool InjectByHook(const std::string& dllPath) {
+    HWND hwnd = FindGameWindow();
+    if (!hwnd) { LogLine("hook: no game window"); return false; }
+    DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
+    if (!tid) { LogLine("hook: no thread id"); return false; }
+    HMODULE hm = LoadLibraryA(dllPath.c_str());
+    if (!hm) {
+        LogLine("hook: LoadLibrary failed err=%lu", (unsigned long)GetLastError());
+        return false;
+    }
+    FARPROC proc = GetProcAddress(hm, "AdjHookProc");
+    if (!proc) {
+        LogLine("hook: AdjHookProc export not found");
+        FreeLibrary(hm);
+        return false;
+    }
+    HHOOK hk = SetWindowsHookExW(WH_GETMESSAGE, (HOOKPROC)proc, hm, tid);
+    if (!hk) {
+        LogLine("hook: SetWindowsHookEx failed err=%lu", (unsigned long)GetLastError());
+        FreeLibrary(hm);
+        return false;
+    }
+    PostThreadMessageW(tid, WM_NULL, 0, 0);
+    Sleep(600);
+    UnhookWindowsHookEx(hk);
+    // The game process loaded its own copy via the hook; release ours so the
+    // DLL file stays replaceable (it also keeps the launcher from locking it).
+    FreeLibrary(hm);
+    LogLine("hook: injected via WH_GETMESSAGE tid=%lu", (unsigned long)tid);
+    for (int i = 0; i < 25; ++i) {
+        Sleep(100);
+        if (StatusFromGame(g_pid)) return true;
+    }
+    return false;
+}
+
+static bool InjectDll(bool quiet) {
+    char exe[MAX_PATH] = {0};
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    std::string path(exe);
+    size_t pos = path.find_last_of('\\');
+    if (pos != std::string::npos) path = path.substr(0, pos + 1);
+    path += "adjutant.dll";
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        wchar_t mb[600];
+        swprintf(mb, 600, L"找不到 %hs", path.c_str());
+        if (!quiet) MessageBoxW(nullptr, mb, L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    DWORD pid = FindGamePid();
+    if (!pid) {
+        if (!quiet) MessageBoxW(nullptr, L"找不到 ra3_1.12.game 进程。请先启动游戏并停留在主菜单。",
+                    L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    LogLine("inject: pid=%lu dll=%s elevated=%d rid=0x%X seDebug=0x%X",
+            (unsigned long)pid, path.c_str(), IsElevated() ? 1 : 0,
+            (unsigned)IntegrityRid(), (unsigned)SeDebugAttr());
+    HANDLE hProc = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
+                               PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
+                               FALSE, pid);
+    if (!hProc) {
+        DWORD e = GetLastError();
+        LogLine("inject: OpenProcess failed err=%lu", (unsigned long)e);
+        if (InjectByHook(path)) {
+            g_dllLoaded = true;
+            LogLine("control: connected, pid=%lu", pid);
+            return true;
+        }
+        wchar_t buf[256];
+        swprintf(buf, 256,
+                 L"OpenProcess 失败 (%lu)。\n如果游戏是管理员权限运行，请以管理员身份运行本启动器。",
+                 (unsigned long)e);
+        if (!quiet) MessageBoxW(nullptr, buf, L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    size_t sz = path.size() + 1;
+    void* mem = VirtualAllocEx(hProc, nullptr, sz, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!mem) {
+        LogLine("inject: VirtualAllocEx failed err=%lu", (unsigned long)GetLastError());
+        CloseHandle(hProc);
+        if (!quiet) MessageBoxW(nullptr, L"VirtualAllocEx 失败", L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    WriteProcessMemory(hProc, mem, path.c_str(), sz, nullptr);
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    LPTHREAD_START_ROUTINE load = (LPTHREAD_START_ROUTINE)GetProcAddress(k32, "LoadLibraryA");
+    HANDLE th = CreateRemoteThread(hProc, nullptr, 0, load, mem, 0, nullptr);
+    if (!th) {
+        LogLine("inject: CreateRemoteThread failed err=%lu", (unsigned long)GetLastError());
+        VirtualFreeEx(hProc, mem, 0, MEM_RELEASE);
+        CloseHandle(hProc);
+        if (!quiet) MessageBoxW(nullptr, L"CreateRemoteThread 失败", L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    WaitForSingleObject(th, 5000);
+    CloseHandle(th);
+    VirtualFreeEx(hProc, mem, 0, MEM_RELEASE);
+    CloseHandle(hProc);
+    g_dllLoaded = false;
+    for (int i = 0; i < 25; ++i) {
+        Sleep(100);
+        g_pid = FindGamePid();
+        if (StatusFromGame(pid) || IsDllLoaded(pid)) {
+            g_dllLoaded = true;
+            break;
+        }
+    }
+    if (!g_dllLoaded) {
+        LogLine("inject: load not confirmed");
+        if (!quiet) MessageBoxW(nullptr,
+                    L"注入返回了，但进程里没有 adjutant.dll（可能被安全软件拦截，或架构不对）。",
+                    L"RA3 AI 副官", MB_ICONWARNING);
+        return false;
+    }
+    LogLine("module: detected, pid=%lu; checking control status", pid);
+    return true;
+}
+
+// --------------------------------------------------------------------- UI
+static void RefreshUi() {
+    g_pid = FindGamePid();
+    const DWORD err = g_pid ? ReadCtrl(&g_last) : ERROR_FILE_NOT_FOUND;
+    if (!g_pid) g_last = {};
+    const bool module = g_pid && err == ERROR_FILE_NOT_FOUND && IsDllLoaded(g_pid);
+    const Link link = GetLink(g_pid, err, g_last, module);
+    const bool ready = link == Link::Ready;
+    static int previous = -1;
+    static DWORD previousPid = 0, previousError = 0;
+    static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1;
+    if (previous != (int)link || previousPid != g_pid || previousError != err ||
+        previousState != g_last.state || previousSeq != g_last.tick ||
+        previousNext != g_last.nextEnabled || previousDiff != g_last.nextDifficulty) {
+        LogLine("status: pid=%lu read=%lu version=%ld owner=%ld installed=%ld seq=%ld state=%ld next=%ld diff=%ld",
+                g_pid, err, g_last.version, g_last.process, g_last.installed,
+                g_last.tick, g_last.state, g_last.nextEnabled, g_last.nextDifficulty);
+        previous = (int)link;
+        previousPid = g_pid;
+        previousError = err;
+        previousState = g_last.state;
+        previousSeq = g_last.tick;
+        previousNext = g_last.nextEnabled;
+        previousDiff = g_last.nextDifficulty;
+    }
+    const wchar_t* result = L"等待开局";
+    if (ready) {
+        switch (g_last.state) {
+            case SETUP_STARTED: result = L"正在创建副官"; break;
+            case SETUP_READY: result = L"副官已创建"; break;
+            case SETUP_DISABLED: result = L"已按设置跳过副官"; break;
+            case SETUP_UNAVAILABLE: result = L"本地玩家尚未就绪"; break;
+            case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
+            case SETUP_FAILED: result = L"副官未完整创建"; break;
+            case SETUP_ISOLATION_FAILED: result = L"指挥隔离校验失败，本局停用"; break;
+        }
+    }
+    wchar_t buf[640] = {};
+    const wchar_t* text = nullptr;
+    switch (link) {
+        case Link::Ready: {
+            int n = 0;
+            n += swprintf(buf + n, 640 - n,
+                         L"已连接  ·  开局回调已就绪\r\n%ls%ls",
+                         g_last.tick ? L"最近一次开局    " : L"",
+                         g_last.tick ? result : L"等待开局，请开始一局单机遭遇战。");
+            if (g_last.tick)
+                n += swprintf(buf + n, 640 - n, L"    队列 %ls",
+                              g_last.queue ? L"非空" : L"空");
+            n += swprintf(buf + n, 640 - n,
+                         L"\r\n下局    %ls    %ls    %ls",
+                         g_last.nextEnabled ? L"启用" : L"停用",
+                         DifficultyName(g_last.nextDifficulty), ModeName(g_last.nextMode));
+            if (g_last.state==SETUP_READY)
+                n += swprintf(buf + n, 640 - n, L"\r\n本局    %ls    %ls",
+                              DifficultyName(g_last.curDifficulty), ModeName(g_last.curMode));
+            if (g_last.tick && g_last.state==SETUP_READY)
+                n += swprintf(buf + n, 640 - n, L"\r\nAI 状态 %ls",
+                              g_last.aiPaused ? L"已暂停（可恢复）" : L"运行中");
+            break;
+        }
+        case Link::NoGame: text = L"等待游戏启动。"; break;
+        case Link::NotLoaded: text = L"已找到游戏。进入主菜单后点击「加载副官」。"; break;
+        case Link::Missing: text = L"DLL 已加载，但状态通道尚未建立。\r\n若持续如此，请完全退出游戏后重开，并使用同一套文件。"; break;
+        case Link::Denied: text = L"系统拒绝访问副官的状态通道（错误 5）。"; break;
+        case Link::Invalid: text = L"副官状态数据无效，正在等待初始化。"; break;
+        case Link::ReadFailed:
+            swprintf(buf, 640, L"读取副官状态失败，Windows 错误码 %lu。", err);
+            break;
+        case Link::WrongVersion:
+            swprintf(buf, 640, L"通信版本不一致（游戏端 %ld，启动器 %ld）。\r\n请完全退出游戏，使用同一套 DLL 和启动器。",
+                     g_last.version, (LONG)STATUS_VERSION);
+            break;
+        case Link::WrongGame: text = L"状态通道属于另一个游戏进程。请检查是否开了两份游戏。"; break;
+        case Link::Starting: text = L"已连接，正在等待开局回调就绪。"; break;
+        case Link::SetupFailed: text = L"已连接，但开局回调安装失败。请核对 Steam 原版 1.12。"; break;
+    }
+    SetWindowTextW(g_status, text ? text : buf);
+    EnableWindow(g_btnInject, link == Link::NotLoaded);
+    EnableWindow(g_btnAttach, ready && !g_last.nextEnabled);
+    EnableWindow(g_btnDetach, ready && g_last.nextEnabled);
+    EnableWindow(g_btnPanel, ready);
+    EnableWindow(g_btnPause, ready && g_last.state==SETUP_READY);
+    EnableWindow(g_mode,ready);
+    if (ready && g_mode && !SendMessageW(g_mode,CB_GETDROPPEDSTATE,0,0) &&
+        SendMessageW(g_mode,CB_GETCURSEL,0,0)!=g_last.nextMode)
+        SendMessageW(g_mode,CB_SETCURSEL,g_last.nextMode,0);
+    EnableWindow(g_combo, ready);
+    if (g_btnPause)
+        SetWindowTextW(g_btnPause, g_last.aiPaused ? L"④ 恢复 AI（本局）"
+                                                    : L"④ 暂停 AI（本局）");
+    if (ready && g_combo && g_last.nextDifficulty >= 0 && g_last.nextDifficulty <= 3) {
+        LRESULT cur = SendMessageW(g_combo, CB_GETCURSEL, 0, 0);
+        if (cur != g_last.nextDifficulty)
+            SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
+    }
+
+    // Auto-inject as soon as the game process shows up (once per pid).
+    static DWORD autoTriedPid = 0;
+    if (!g_pid) {
+        autoTriedPid = 0;
+    } else if (link == Link::NotLoaded && autoTriedPid != g_pid) {
+        autoTriedPid = g_pid;
+        LogLine("auto: game pid=%lu appeared -> injecting", (unsigned long)g_pid);
+        InjectDll(true);
+    }
+}
+
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_TIMER:
+            RefreshUi();
+            return 0;
+        case WM_COMMAND:
+            switch (LOWORD(wp)) {
+                case 1: InjectDll(false); RefreshUi(); return 0;
+                case 2: ChooseNext(true); RefreshUi(); return 0;
+                case 3: ChooseNext(false); RefreshUi(); return 0;
+                case 4: WriteCmd(g_pid, CMD_TOGGLE_PANEL); RefreshUi(); return 0;
+                case 6: WriteCmd(g_pid, g_last.aiPaused ? CMD_RESUME_AI : CMD_PAUSE_AI);
+                        RefreshUi(); return 0;
+                case 7:
+                    if (HIWORD(wp)==CBN_SELCHANGE) {
+                        LONG mode=LONG(SendMessageW(g_mode,CB_GETCURSEL,0,0));
+                        if (!WriteCtrl(g_pid,SetMode,mode))
+                            MessageBoxW(hwnd,L"下局模式未写入，请检查连接。",L"RA3 AI 副官",MB_ICONWARNING);
+                        RefreshUi();
+                    }
+                    return 0;
+                case 5:
+                    if (HIWORD(wp) == CBN_SELCHANGE) ChooseDifficulty();
+                    return 0;
+            }
+            return 0;
+        case WM_CLOSE:
+            DestroyWindow(hwnd);
+            return 0;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
+    // If the game runs elevated, a normal-integrity launcher gets
+    // ERROR_ACCESS_DENIED (5) from OpenProcess. Relaunch ourselves elevated.
+    if (!IsElevated()) {
+        wchar_t exe[MAX_PATH] = {0};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        SHELLEXECUTEINFOW sei = { sizeof(sei) };
+        sei.lpVerb = L"runas";
+        sei.lpFile = exe;
+        sei.nShow = SW_SHOWNORMAL;
+        if (ShellExecuteExW(&sei)) return 0;
+        // user declined UAC -> continue unelevated (injection will fail with a clear message)
+    }
+    TryEnableDebugPrivilege();
+    LogLine("start: elevated=%d rid=0x%X seDebug=0x%X", IsElevated() ? 1 : 0,
+            (unsigned)IntegrityRid(), (unsigned)SeDebugAttr());
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = inst;
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.lpszClassName = L"Ra3AdjutantLauncher";
+    RegisterClassExW(&wc);
+
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"RA3 AI 副官 v2.0 · 战术指挥",
+                                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
+                                nullptr, nullptr, inst, nullptr);
+    if (!hwnd) return 1;
+
+    g_status = CreateWindowExW(0, L"STATIC", L"",
+                               WS_CHILD | WS_VISIBLE | SS_LEFT,
+                               16, 12, 460, 110, hwnd, (HMENU)100, inst, nullptr);
+    g_btnInject  = CreateWindowExW(0, L"BUTTON", L"① 加载副官",
+                                   WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                   16, 128, 120, 34, hwnd, (HMENU)1, inst, nullptr);
+    g_btnAttach  = CreateWindowExW(0, L"BUTTON", L"② 下局启用",
+                                   WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                   146, 128, 130, 34, hwnd, (HMENU)2, inst, nullptr);
+    g_btnDetach  = CreateWindowExW(0, L"BUTTON", L"③ 下局停用",
+                                   WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                   286, 128, 130, 34, hwnd, (HMENU)3, inst, nullptr);
+    CreateWindowExW(0, L"STATIC", L"副官难度（下一局）：",
+                    WS_CHILD | WS_VISIBLE | SS_LEFT,
+                    16, 178, 160, 22, hwnd, (HMENU)102, inst, nullptr);
+    g_combo = CreateWindowExW(0, L"COMBOBOX", nullptr,
+                              WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                              180, 174, 120, 130, hwnd, (HMENU)5, inst, nullptr);
+    if (g_combo) {
+        SendMessageW(g_combo, CB_ADDSTRING, 0, (LPARAM)L"简单");
+        SendMessageW(g_combo, CB_ADDSTRING, 0, (LPARAM)L"普通");
+        SendMessageW(g_combo, CB_ADDSTRING, 0, (LPARAM)L"困难");
+        SendMessageW(g_combo, CB_ADDSTRING, 0, (LPARAM)L"残酷");
+        SendMessageW(g_combo, CB_SETCURSEL, DIFF_HARD, 0);
+    }
+    g_btnPanel = CreateWindowExW(0, L"BUTTON", L"显示/隐藏面板",
+                                 WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                 320, 172, 130, 30, hwnd, (HMENU)4, inst, nullptr);
+    g_btnPause = CreateWindowExW(0, L"BUTTON", L"④ 暂停 AI（本局）",
+                                 WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                 16, 214, 180, 34, hwnd, (HMENU)6, inst, nullptr);
+    CreateWindowExW(0,L"STATIC",L"下局模式",WS_CHILD | WS_VISIBLE | SS_LEFT,
+                    212,222,76,24,hwnd,(HMENU)103,inst,nullptr);
+    g_mode=CreateWindowExW(0,L"COMBOBOX",nullptr,
+                          WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                          296,218,154,108,hwnd,(HMENU)7,inst,nullptr);
+    if (g_mode) {
+        SendMessageW(g_mode,CB_ADDSTRING,0,(LPARAM)ModeName(MODE_FULL));
+        SendMessageW(g_mode,CB_ADDSTRING,0,(LPARAM)ModeName(MODE_SELECTED));
+        SendMessageW(g_mode,CB_SETCURSEL,MODE_FULL,0);
+    }
+    CreateWindowExW(0, L"STATIC",
+                    L"先选单位或生产建筑，再按 Z+S 托管、Z+A 收回。\r\n"
+                    L"全局托管下，X+S 把全部手控单位交还 AI。\r\n"
+                    L"指定托管下，X+S 全部收回。新单位默认手控。\r\n"
+                    L"X+A 暂停或恢复新指令。暂停期间仍可移交。\r\n"
+                    L"托管工厂可花钱出兵，托管基地可建造和放置。\r\n"
+                    L"游戏内选己方单位，点副官任务，再右键指定目标。\r\n"
+                    L"Esc 取消选点。点「自主指挥」解除任务。",
+                    WS_CHILD | WS_VISIBLE | SS_LEFT,
+                    16, 258, 460, 163, hwnd, (HMENU)101, inst, nullptr);
+
+    SetTimer(hwnd, 1, 400, nullptr);
+    RefreshUi();
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0)) {
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
+    return 0;
+}

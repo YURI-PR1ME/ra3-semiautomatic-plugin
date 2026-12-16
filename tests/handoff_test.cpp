@@ -1,0 +1,81 @@
+#include "world.h"
+int main() {
+    Chord chord{};
+    assert(!chord.consume(0x21a,15,false,false,false,true));
+    assert(!chord.consume(0x21b,15,false,true,false,false));
+    assert(chord.consume(0x21b,15,false,true,true,false));
+    assert(chord.consume(0x21a,20,true,false,false,true));
+    chord.latch(25,false,true);
+    assert(!chord.consume(0x214,30,true,false,false,true));
+    assert(!chord.consume(0x21a,190,false,false,false,false));
+    chord.latch(200,true,true);
+    assert(!chord.consume(0x21a,210,false,false,false,true));
+    Keys k;
+    const auto none=Action::None, take=Action::Take, give=Action::Give;
+    assert(k.update(true,true,true,false)==none); // held on focus
+    assert(k.update(true,true,false,false)==none);
+    assert(k.update(true,true,true,false)==take);
+    assert(k.update(true,true,true,false)==none);
+    assert(k.update(true,true,false,false)==none);
+    assert(k.update(true,true,false,true)==give);
+    assert(k.update(false,true,false,false)==none);
+    assert(k.update(true,true,false,true)==none);
+    assert(k.update(true,false,false,false)==none);
+    assert(k.update(true,false,true,false)==none);
+    assert(k.update(true,true,true,false)==take); // F1 then J
+    assert(k.update(true,true,false,false)==none);
+    assert(k.update(true,true,true,true)==none);
+    World w;
+    auto read=[&](U a,void* dst,size_t n){return w.get(a,dst,n);};
+    assert(nativeBuild(read));
+    w.mem[0x876a12]=0;
+    assert(!nativeBuild(read)); w.mem[0x876a12]=0xe8;
+    Control c{};
+    auto invoke=[&](U p,U o,bool back,U id,U before,U target){
+        U actual=0;
+        assert(p==player && word(read,o+0xdc,actual) && actual==id);
+        assert(word(read,o+0x414,actual) && actual==before);
+        assert(target==(back?automatic:manual));
+        ++w.calls; w.put(o+0x414,target);
+    };
+    Box s{}; s.local=player;
+    auto run=[&](Action act){ return c.apply(read,match,s,act,invoke); };
+    assert(run(take).changed==0);
+    s.rows[0]=w.unit(0,squad); s.rows[1]=w.unit(1,squad2);
+    s.rows[2]=w.unit(2,squad,0xabc00); s.rows[3]=s.rows[0];
+    s.rows[4]=w.unit(4,squad); w.put(s.rows[4].object+0x374,0);
+    s.count=5;
+    Result r=run(take);
+    assert(r.changed==2 && r.skipped==3 && !r.failed && c.count==2 && w.calls==2);
+    s.rows[0]=w.unit(0,manual); s.rows[1]=w.unit(1,manual); s.count=2;
+    assert(run(take).skipped==2 && w.calls==2);
+    s.count=1;
+    assert(run(give).changed==1 && c.count==1 && w.calls==3);
+    s.rows[0]=w.unit(0,automatic);
+    assert(run(give).skipped==1 && c.count==1 && w.calls==3);
+    Teams dest{};
+    assert(teams(read,match,dest));
+    w.put(s.rows[1].object+0xdc,902);
+    c.prune(read,match,dest);
+    assert(!c.count);
+    w.put(player+0x8c,0); assert(run(take).expired); w.put(player+0x8c,ai);
+    w.put(player+0x90,0); assert(run(take).expired); w.put(player+0x90,mgr);
+    w.put(proto+8,0x80000); assert(run(take).expired); w.put(proto+8,player);
+    w.put(ai+0x10,automatic); assert(run(take).expired); w.put(ai+0x10,manual);
+    w.put(pl+0x28,0x99000); assert(run(take).expired); w.put(pl+0x28,player);
+    w.put(s.rows[0].drawable+0x138,0); assert(run(take).skipped==1);
+    s.rows[0]=w.unit(0,squad); w.put(s.rows[0].object+0xcc,0x400);
+    assert(run(take).skipped==1 && w.calls==3);
+    s.rows[0]=w.unit(0,squad);
+    auto noChange=[](U,U,bool,U,U,U){};
+    assert(c.apply(read,match,s,take,noChange).failed==1 && !c.count);
+    s.count=2; s.rows[1]=w.unit(1,squad2);
+    auto swap=[&](U p,U o,bool back,U id,U old,U destTeam){
+        invoke(p,o,back,id,old,destTeam);
+        w.put(pl+0x28,0x99000);
+    };
+    r=c.apply(read,match,s,take,swap);
+    assert(r.expired && r.failed==1 && !c.count && w.calls==4);
+    c.clear();
+    puts("PASS: keys, focus, signatures, mixed owners, cross-team, duplicate, round-trip, stale ID, paused AI, invalid targets, failed move and match change");
+}

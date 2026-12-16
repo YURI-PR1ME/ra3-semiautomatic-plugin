@@ -1,0 +1,140 @@
+#include "world.h"
+#include <fstream>
+#include <vector>
+
+static void checkImage(const char *path) {
+    std::ifstream input(path,std::ios::binary);
+    assert(input.good());
+    std::vector<char> bytes((std::istreambuf_iterator<char>(input)),{});
+    auto read=[&](U addr,void *dest,size_t size) {
+        if (addr<sel::base || addr-sel::base+size>bytes.size()) return false;
+        std::memcpy(dest,bytes.data()+addr-sel::base,size);
+        return true;
+    };
+    auto at=[&](U a){U n=0; assert(word(read,a,n)); return n;};
+    assert(nativeBuild(read));
+    for (auto kind : {std::pair<U,const char*>{4,"IMMOBILE"}, {9,"STRUCTURE"},
+                     {10,"INFANTRY"},{14,"AIRCRAFT"},{18,"COMMANDCENTER"},{204,"VEHICLE"},
+                     {207,"CONSTRUCTION_YARD"}}) {
+        U field=0xbdf9e0+kind.first*8;
+        char name[32]{};
+        assert(at(field+4)==kind.first && read(at(field),name,strlen(kind.second)+1));
+        assert(!std::strcmp(name,kind.second));
+    }
+    assert(at(0x80be56)==0x8b04578b && at(0x80be5b)==0xc0);
+    // The stock renderer consults the player's AI state before testing
+    // each object's visibility. These are read-only checks of the game file.
+    assert(at(0x5846e9)+0x5846ed==0x87ce40 && at(0x87ce57)==0x008cbe83);
+    assert(at(0x87ce71)==0x002c7e83 && at(0xc61074)==0x742ef0);
+    assert((at(0x742ef0)&0xffffff)==0xc301b0);
+    assert(at(0x58472d)==0x15247c80 && at(0x58473c)+0x584740==0x739ea0);
+    puts("PASS: Steam 1.12 selection, handoff, KindOf table and stock fog decision sites");
+}
+
+int main(int argc,char **argv) {
+    if (argc==2) checkImage(argv[1]);
+    World w;
+    auto read=[&](U addr,void *dst,size_t n){return w.get(addr,dst,n);};
+    constexpr U manager=0xb0000,head=manager+0x50;
+    auto choose=[&](std::initializer_list<sel::Item> items) {
+        w.put(sel::global,manager);
+        U prev=head,addr=0xb1000;
+        for (auto &x: items) {
+            w.put(prev,addr); w.put(addr+4,prev); w.put(addr+8,x.drawable);
+            prev=addr; addr+=16;
+        }
+        w.put(prev,head); w.put(head+4,prev); w.put(head+8,0); w.put(head+12,items.size());
+    };
+    auto make=[&](U i,U bits,U high=0,U team=squad,U owner=player) {
+        auto x=w.unit(i,team,owner);
+        U type=0x300000+i*0x200;
+        w.put(x.object+4,type); w.put(type+0xc0,bits); w.put(type+0xd8,high);
+        return x;
+    };
+    auto a=make(0,1<<10), b=make(1,0,1<<12), c=make(2,1<<14,0,manual);
+    auto base=make(3,1<<9,1<<12), enemy=make(4,1<<10,0,squad,0x79000);
+    auto fixed=make(5,(1<<4)|(1<<10)),hq=make(6,1<<18,1<<12),unknown=make(7,0);
+    auto transfer=[&](U p,U obj,bool give,U id,U before,U target) {
+        assert(p==player && give && id==c.id && obj==c.object);
+        assert(before==manual && target==automatic);
+        ++w.calls; w.put(obj+0x414,target);
+    };
+    Box box{};
+    Delegated list{};
+    auto run=[&](Action op){
+        assert(selected(read,player,box)==sel::ready);
+        return list.apply(read,match,box,op,transfer);
+    };
+    choose({});
+    assert(!run(Action::Give).changed && !list.count);
+    choose({a,b,c,base,enemy,fixed,hq,unknown,a});
+    auto r=run(Action::Give);
+    assert(r.changed==3 && r.skipped==5 && list.count==3 && w.calls==1);
+    choose({b});
+    assert(!run(Action::Give).changed && run(Action::Take).changed==1);
+    assert(!list.permits(read,player,{b.id,b.object}) && list.permits(read,player,{a.id,a.object}));
+    w.put(a.object+0x414,squad2);
+    assert(list.permits(read,player,{a.id,a.object}));
+    choose({a}); w.put(a.drawable+0x13c,0);
+    assert(!run(Action::Take).changed && !box.count);
+    w.put(a.drawable+0x13c,0x4000);
+    assert(selected(read,player,box)==sel::ready && box.count==1);
+    choose({});
+    assert(selected(read,player,box)==sel::ready && !box.count);
+    choose({a});
+    int heads=0;
+    auto race=[&](U addr,void *dst,size_t n){
+        if (addr==head && ++heads==3) choose({b});
+        return read(addr,dst,n);
+    };
+    assert(selected(race,player,box)==sel::unstable && !box.count && box.invalid);
+    w.put(head+12,sel::limit+1);
+    assert(selected(read,player,box)==sel::overLimit && !box.count);
+    w.put(a.object+4,0x300000+3*0x200); // deployed
+    w.put(c.object+0x418,0x79000);
+    assert(!list.permits(read,player,{a.id,a.object}) && !list.permits(read,player,{c.id,c.object}));
+    list.prune(read,player); assert(!list.count);
+    choose({b}); assert(run(Action::Give).changed==1);
+    w.put(b.object+0xdc,42); list.prune(read,player); assert(!list.count);
+    b=make(1,0,1<<12); assert(run(Action::Give).changed==1);
+    w.put(b.object+0xcc,0x400); list.prune(read,player); assert(!list.count);
+    // Two factories of the same type, plus a yard. Buildings need no mobile
+    // update or team transition. Do not infer permissions from the template.
+    auto first=make(10,(1<<9)|(1<<4),0,manual), second=make(11,1<<9);
+    auto yard=make(12,(1<<9)|(1<<18),1<<15), inert=make(13,1<<9);
+    w.put(second.object+4,0x300000+10*0x200);
+    for (const auto &x:{first,second,yard}) {
+        w.put(x.object+0x374,0);
+        w.put(x.object+0x310,0x89000); w.put(x.object+0x3c0,1);
+    }
+    auto permits=[&](sel::Item x,bool build=false) {
+        return list.permitsProduction(read,player,x.id,build);
+    };
+    choose({first,first,inert,yard});
+    r=run(Action::Give);
+    assert(r.changed==2 && r.skipped==2 && list.buildings()==2 && w.calls==1);
+    assert(permits(first) && !permits(second) && !permits(first,true));
+    assert(permits(yard,true) && permits(yard) && !permits(inert));
+    assert(!list.permits(read,player,{first.id,first.object}));
+    choose({first}); assert(run(Action::Take).changed==1);
+    assert(!permits(first) && permits(yard,true));
+    choose({second}); assert(run(Action::Give).changed==1);
+    w.put(second.object+0x3c0,0);
+    assert(!permits(second));
+    w.put(yard.object+0x418,0x79000);
+    assert(!permits(yard,true));
+    list.prune(read,player);
+    assert(!list.count);
+    // Deployment cannot silently upgrade a unit grant to a yard grant.
+    auto mcv=make(14,0,1<<12);
+    choose({mcv}); assert(run(Action::Give).changed==1);
+    w.put(mcv.object+4,0x300000+12*0x200); w.put(mcv.object+0x310,0x89000);
+    w.put(mcv.object+0x3c0,1);
+    assert(!permits(mcv,true) && !list.permits(read,player,{mcv.id,mcv.object}));
+    list.prune(read,player); assert(!list.count);
+    assert(run(Action::Give).changed==1 && permits(mcv,true));
+    w.put(mcv.object+0xcc,0x400); assert(!permits(mcv,true));
+    list.prune(read,player); assert(!list.count);
+    puts("PASS: producer identity, yard permissions, no unit transfer, missing queue, capture, MCV deployment and destruction");
+    puts("PASS: stable selection, mixed ownership, mobile types, structure, handoff, revoke, deployment, ownership change, death and ID reuse");
+}
