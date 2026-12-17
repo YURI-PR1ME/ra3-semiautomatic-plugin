@@ -1,15 +1,20 @@
 #pragma once
 #include "orders.h"
 #include "corona_dispatch.h"
+#include "build_profile.h"
 
 namespace orders {
-constexpr U aiDispatchCall=0x539f57, dispatch=0x533cf0;
-constexpr U fillCall=0x533d75, playerFill=0x876de0;
-constexpr U resolve=0x873360, addObject=0x85f950, release=0x416a00;
-constexpr U aiQueue=0xce8150, humanQueue=0xce814c;
+constexpr U dispatch=ra3build::dispatch, playerFill=ra3build::playerFill;
+constexpr U resolve=ra3build::resolve, addObject=ra3build::addObject, release=ra3build::release;
+constexpr U aiQueue=ra3build::aiQueue, humanQueue=ra3build::humanQueue;
 constexpr U teamLock=0x228;
-constexpr U gameLogic=0xcdde84, makeAiOrder=0x8be470, addPoint=0x641ea0;
-constexpr U addId=0x63f140,addInt=0x63f0c0;
+constexpr U gameLogic=ra3build::gameLogic, makeAiOrder=ra3build::makeAiOrder,
+                addPoint=ra3build::addPoint;
+constexpr U addId=ra3build::addId,addInt=ra3build::addInt;
+constexpr U queueBlock=ra3build::queueBlock, messageTable=ra3build::messageTable,
+                kindTable=ra3build::kindTable;
+constexpr U fillCall=dispatch+0x85;
+constexpr U aiDispatchCall=queueBlock+0x3c;
 
 // Keep the command panel optional. An unexpected command layout must not
 // disable 1.9 handoffs or make a call through an unverified entry point.
@@ -23,21 +28,27 @@ bool tacticalBuild(Read read) {
         unsigned char op=0;
         return read(at,&op,1) && op==0xe8 && check(at+1,target-at-5);
     };
-    return check(makeAiOrder,0x746a5756) && check(0x8be496,aiQueue) &&
-           call(0x8be49b,0x63f1a0) && check(0x8be4a6,0x8a8) && call(0x8be4b0,0x63f010) &&
-           check(0x8de0da,gameLogic) && check(0x8de0de,0x8950518b) &&
-           call(addPoint,0x63f050) && check(0x641eba,0x000700c7) &&
-           call(addId,0x63f050) && check(0x63f14c,0x000400c7) &&
-           call(addInt,0x63f050) && check(0x63f0cc,0x000000c7) &&
-           call(0x9034be,makeAiOrder) && call(0x9034ce,addId) && call(0x9034f4,addPoint) &&
-           check(0x537564+4*(0x20d-0x1f8),0x535c07) && check(0x535c07,0x840fdb85) &&
-           check(0x537564+4*(0x215-0x1f8),0x53502f) && check(0x53502f,0x840fdb85) &&
-           check(0x537564+4*(0x218-0x1f8),0x5353b1) && call(0x5353f7,0x86b280) &&
-           check(0x537564+4*(0x21a-0x1f8),0x53548f) &&
-           check(0xbdf9e0+5*8+4,5) && check(0xbdf9e0+260*8+4,260);
+    return check(makeAiOrder,0x746a5756) && check(makeAiOrder+0x26,aiQueue) &&
+           call(makeAiOrder+0x2b,ra3build::makeOrderHelper1) && check(makeAiOrder+0x36,0x8a8) &&
+           call(makeAiOrder+0x40,ra3build::makeOrderHelper2) &&
+           check(ra3build::gameLogicSite,gameLogic) && check(ra3build::gameLogicSite+4,0x8950518b) &&
+           call(addPoint,ra3build::argHelper) && check(addPoint+0x1a,0x000700c7) &&
+           call(addId,ra3build::argHelper) && check(addId+0xc,0x000400c7) &&
+           call(addInt,ra3build::argHelper) && check(addInt+0xc,0x000000c7) &&
+           call(ra3build::commandFunc+0x2ee,makeAiOrder) &&
+           call(ra3build::commandFunc+0x2fe,addId) &&
+           call(ra3build::commandFunc+0x324,addPoint) &&
+           check(messageTable+4*(0x20d-0x1f8),dispatch+0x1f17) &&
+           check(dispatch+0x1f17,0x840fdb85) &&
+           check(messageTable+4*(0x215-0x1f8),dispatch+0x133f) &&
+           check(dispatch+0x133f,0x840fdb85) &&
+           check(messageTable+4*(0x218-0x1f8),dispatch+0x16c1) &&
+           call(dispatch+0x1707,ra3build::call86B280) &&
+           check(messageTable+4*(0x21a-0x1f8),dispatch+0x179f) &&
+           check(kindTable+5*8+4,5) && check(kindTable+260*8+4,260);
 }
 
-// Steam 1.12 producer argument, production interface and yard-only placement.
+// Stock 1.12 producer argument, production interface and yard-only placement.
 template<class Read>
 bool productionBuild(Read read) {
     auto check=[&](U at,U expected) {
@@ -49,16 +60,21 @@ bool productionBuild(Read read) {
         return read(at,&op,1) && op==0xe8 && check(at+1,target-at-5);
     };
     auto producer=[&](U msg,U pc) {
-        return check(0x537564+4*(msg-0x1f8),pc) && check(pc,0xce8b006a) &&
-               call(pc+4,0x63f020);
+        return check(messageTable+4*(msg-0x1f8),pc) && check(pc,0xce8b006a) &&
+               call(pc+4,ra3build::producerArgHelper);
     };
-    return producer(queueUnit,0x535ea5) && producer(queueStructure,0x536219) &&
-           producer(placeStructure,0x5363ee) &&
-           call(0x535f48,0x755eb0) && call(0x5362ad,0x755eb0) && call(0x5364b2,0x755eb0) &&
-           check(0x755eb6,0x310) && check(0x755ebf,0x3c0) &&
-           check(0x536490,0xd8) && check(0x536494,0xf60fe9c1) &&
-           check(0xbdf9e0+8*207+4,207) &&
-           call(0x907e61,0x63f140) && call(0x8fe3b9,0x63f140) && call(0x91520e,0x63f140);
+    return producer(queueUnit,dispatch+0x21b5) && producer(queueStructure,dispatch+0x2529) &&
+           producer(placeStructure,dispatch+0x26fe) &&
+           call(dispatch+0x2258,ra3build::producerCheck) &&
+           call(dispatch+0x25bd,ra3build::producerCheck) &&
+           call(dispatch+0x27c2,ra3build::producerCheck) &&
+           check(ra3build::producerCheck+6,0x310) &&
+           check(ra3build::producerCheck+0xf,0x3c0) &&
+           check(dispatch+0x27a0,0xd8) && check(dispatch+0x27a4,0xf60fe9c1) &&
+           check(kindTable+8*207+4,207) &&
+           call(ra3build::prodCall1+0xa1,addId) &&
+           call(ra3build::prodCall2+0xa9,addId) &&
+           call(ra3build::prodCall3+0x3ee,addId);
 }
 
 template<class Read, class Owner=decltype(&corona::owner)>
@@ -75,30 +91,48 @@ corona::Reason checkIsolation(Read read,U dispatchTarget=dispatch,U fillTarget=p
     // Validate both queues, register convention at group construction,
     // selection storage and every native helper this version calls directly.
     if (!sel::supported(read)) return corona::Selection;
-    if (!(check(0x539f1d,humanQueue) && call(0x539f2d,dispatch))) return corona::HumanQueue;
+    if (!(check(queueBlock+2,humanQueue) && call(queueBlock+0x12,dispatch)))
+        return corona::HumanQueue;
     if (!(
-        check(0x539f47,aiQueue) && check(0x8be496,aiQueue) &&
-        check(0x539f53,0xcf8b5600) && call(aiDispatchCall,dispatchTarget))) return corona::AiQueue;
+        check(queueBlock+0x2c,aiQueue) && check(makeAiOrder+0x26,aiQueue) &&
+        check(queueBlock+0x38,0xcf8b5600) && call(aiDispatchCall,dispatchTarget)))
+        return corona::AiQueue;
     if (!corona::compatible(corona::provider(read,dispatch,identify))) return corona::Dispatch;
-    if (!check(0x533cf9,0xa824b48b) || !check(0x533cfd,0x33000002)) return corona::DispatchArgs;
-    if (!check(0x537558,0x0298c481) || !check(0x53755e,0x8d0008c2)) return corona::DispatchReturn;
-    if (!(check(0x533d14,0x8b10468b) && check(0x533d6d,0xcf8b53d8) &&
-        check(0x533d71,0x5c245c89) && call(fillCall,fillTarget))) return corona::Recipients;
-    if (!(check(playerFill+2,groupOffset) && check(0x5176c6,groupOffset) &&
-        call(0x53422c,0x876e00) && call(0x5342e5,0x517670))) return corona::PlayerGroup;
-    if (!(call(0x536f21,0x87cc30) && check(0x87cc47,teamLock) &&
-        check(0x87cc52,0xbc71d4) && check(0x87cc71,0xbc71d8) &&
-        check(0x87cc56,0xc176048d) && check(0x87cc5f,teamBase))) return corona::TeamData;
-    if (!(check(0x8c0856,0x01f568) && check(0x8c08be,0x021468) &&
-        check(0x8d40bf,0x01fb68) && check(0x8d4116,0x021468))) return corona::AiSelection;
-    if (!(call(0x87ccff,0x517670) && call(0x5176f6,0x876e00) &&
-        call(0x5176fd,0x879ce0) && check(0x879d38,groupOffset))) return corona::TeamSelect;
-    if (!(check(resolve,0x8008ec83) && check(0x873427,0x2b0c438b) &&
-        call(0x8734b0,0x73a8d0) && check(0x8734f6,0x0008c208))) return corona::Resolve;
-    if (!(call(0x873524,resolve) && call(0x87353c,addObject) && call(0x87354d,release) &&
-        check(addObject,0x5324ec83) && check(release,0xcd7518a1))) return corona::AddGroup;
-    if (!(check(0x537564+4*(0x214-0x1f8),0x53502f) &&
-        check(0x537564+4*(0x21a-0x1f8),0x53548f))) return corona::Commands;
+    if (!check(dispatch+9,0xa824b48b) || !check(dispatch+0xd,0x33000002))
+        return corona::DispatchArgs;
+    if (!check(dispatch+0x3868,0x0298c481) || !check(dispatch+0x386e,0x8d0008c2))
+        return corona::DispatchReturn;
+    if (!(check(dispatch+0x24,0x8b10468b) && check(dispatch+0x7d,0xcf8b53d8) &&
+        check(dispatch+0x81,0x5c245c89) && call(fillCall,fillTarget)))
+        return corona::Recipients;
+    if (!(check(playerFill+2,groupOffset) && check(ra3build::teamHelper+0x56,groupOffset) &&
+        call(dispatch+0x53c,ra3build::playerLookup) &&
+        call(dispatch+0x5f5,ra3build::teamHelper))) return corona::PlayerGroup;
+    if (!(call(dispatch+0x3231,ra3build::teamDataFunc) &&
+        check(ra3build::teamDataFunc+0x17,teamLock) &&
+        check(ra3build::teamDataFunc+0x22,ra3build::teamDataCheck1) &&
+        check(ra3build::teamDataFunc+0x41,ra3build::teamDataCheck2) &&
+        check(ra3build::teamDataFunc+0x26,0xc176048d) &&
+        check(ra3build::teamDataFunc+0x2f,teamBase))) return corona::TeamData;
+    if (!(check(ra3build::aiSelect1+0x16,0x01f568) &&
+        check(ra3build::aiSelect1+0x7e,0x021468) &&
+        check(ra3build::aiSelect2+0xdf,0x01fb68) &&
+        check(ra3build::aiSelect2+0x136,0x021468))) return corona::AiSelection;
+    if (!(call(ra3build::teamDataFunc+0xcf,ra3build::teamHelper) &&
+        call(ra3build::teamHelper+0x86,ra3build::playerLookup) &&
+        call(ra3build::teamHelper+0x8d,ra3build::teamSelectFunc) &&
+        check(ra3build::teamSelectFunc+0x58,groupOffset))) return corona::TeamSelect;
+    if (!(check(resolve,0x8008ec83) && check(resolve+0xc7,0x2b0c438b) &&
+        call(resolve+0x150,ra3build::resolveHelper) &&
+        check(resolve+0x196,0x0008c208))) return corona::Resolve;
+    if (!(call(ra3build::addGroupFunc+0x24,resolve) &&
+        call(ra3build::addGroupFunc+0x3c,addObject) &&
+        call(ra3build::addGroupFunc+0x4d,release) &&
+        check(addObject,0x5324ec83) && check(release,ra3build::releaseHead)))
+        return corona::AddGroup;
+    if (!(check(messageTable+4*(0x214-0x1f8),dispatch+0x133f) &&
+        check(messageTable+4*(0x21a-0x1f8),dispatch+0x179f)))
+        return corona::Commands;
     return corona::Ok;
 }
 template<class Read>
@@ -111,31 +145,42 @@ bool stockSupported(Read read,U dispatchTarget=dispatch,U fillTarget=playerFill)
         unsigned char op=0;
         return read(at,&op,1) && op==0xe8 && check(at+1,expected-at-5);
     };
-    // The stock Steam 1.12 contract: the dispatcher must still begin with its
+    // The stock 1.12 contract: the dispatcher must still begin with its
     // original stack frame. A hooked entry is only accepted by the Corona path.
     return sel::supported(read) &&
-        check(0x539f1d,humanQueue) && call(0x539f2d,dispatch) &&
-        check(0x539f47,aiQueue) && check(0x8be496,aiQueue) &&
-        check(0x539f53,0xcf8b5600) && call(aiDispatchCall,dispatchTarget) &&
-        check(dispatch,0x0298ec81) && check(0x533cf9,0xa824b48b) &&
-        check(0x53755e,0x8d0008c2) &&
-        check(0x533d14,0x8b10468b) && check(0x533d6d,0xcf8b53d8) &&
-        check(0x533d71,0x5c245c89) && call(fillCall,fillTarget) &&
-        check(playerFill+2,groupOffset) && check(0x5176c6,groupOffset) &&
-        call(0x53422c,0x876e00) && call(0x5342e5,0x517670) &&
-        call(0x536f21,0x87cc30) && check(0x87cc47,teamLock) &&
-        check(0x87cc52,0xbc71d4) && check(0x87cc71,0xbc71d8) &&
-        check(0x87cc56,0xc176048d) && check(0x87cc5f,teamBase) &&
-        check(0x8c0856,0x01f568) && check(0x8c08be,0x021468) &&
-        check(0x8d40bf,0x01fb68) && check(0x8d4116,0x021468) &&
-        call(0x87ccff,0x517670) && call(0x5176f6,0x876e00) &&
-        call(0x5176fd,0x879ce0) && check(0x879d38,groupOffset) &&
-        check(resolve,0x8008ec83) && check(0x873427,0x2b0c438b) &&
-        call(0x8734b0,0x73a8d0) && check(0x8734f6,0x0008c208) &&
-        call(0x873524,resolve) && call(0x87353c,addObject) && call(0x87354d,release) &&
-        check(addObject,0x5324ec83) && check(release,0xcd7518a1) &&
-        check(0x537564+4*(0x214-0x1f8),0x53502f) &&
-        check(0x537564+4*(0x21a-0x1f8),0x53548f);
+        check(queueBlock+2,humanQueue) && call(queueBlock+0x12,dispatch) &&
+        check(queueBlock+0x2c,aiQueue) && check(makeAiOrder+0x26,aiQueue) &&
+        check(queueBlock+0x38,0xcf8b5600) && call(aiDispatchCall,dispatchTarget) &&
+        check(dispatch,0x0298ec81) && check(dispatch+9,0xa824b48b) &&
+        check(dispatch+0x386e,0x8d0008c2) &&
+        check(dispatch+0x24,0x8b10468b) && check(dispatch+0x7d,0xcf8b53d8) &&
+        check(dispatch+0x81,0x5c245c89) && call(fillCall,fillTarget) &&
+        check(playerFill+2,groupOffset) && check(ra3build::teamHelper+0x56,groupOffset) &&
+        call(dispatch+0x53c,ra3build::playerLookup) &&
+        call(dispatch+0x5f5,ra3build::teamHelper) &&
+        call(dispatch+0x3231,ra3build::teamDataFunc) &&
+        check(ra3build::teamDataFunc+0x17,teamLock) &&
+        check(ra3build::teamDataFunc+0x22,ra3build::teamDataCheck1) &&
+        check(ra3build::teamDataFunc+0x41,ra3build::teamDataCheck2) &&
+        check(ra3build::teamDataFunc+0x26,0xc176048d) &&
+        check(ra3build::teamDataFunc+0x2f,teamBase) &&
+        check(ra3build::aiSelect1+0x16,0x01f568) &&
+        check(ra3build::aiSelect1+0x7e,0x021468) &&
+        check(ra3build::aiSelect2+0xdf,0x01fb68) &&
+        check(ra3build::aiSelect2+0x136,0x021468) &&
+        call(ra3build::teamDataFunc+0xcf,ra3build::teamHelper) &&
+        call(ra3build::teamHelper+0x86,ra3build::playerLookup) &&
+        call(ra3build::teamHelper+0x8d,ra3build::teamSelectFunc) &&
+        check(ra3build::teamSelectFunc+0x58,groupOffset) &&
+        check(resolve,0x8008ec83) && check(resolve+0xc7,0x2b0c438b) &&
+        call(resolve+0x150,ra3build::resolveHelper) &&
+        check(resolve+0x196,0x0008c208) &&
+        call(ra3build::addGroupFunc+0x24,resolve) &&
+        call(ra3build::addGroupFunc+0x3c,addObject) &&
+        call(ra3build::addGroupFunc+0x4d,release) &&
+        check(addObject,0x5324ec83) && check(release,ra3build::releaseHead) &&
+        check(messageTable+4*(0x214-0x1f8),dispatch+0x133f) &&
+        check(messageTable+4*(0x21a-0x1f8),dispatch+0x179f);
 }
 
 // Set once at DLL load from the game's command line. Tests select a mode

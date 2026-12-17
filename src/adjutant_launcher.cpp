@@ -1,10 +1,11 @@
-// RA3 AI 副官 v2.3 启动器 · 原版 / 日冕自动识别
+// RA3 AI 副官 v2.4 启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -181,6 +182,74 @@ static LONG DetectGameEdition(DWORD pid) {
     return cached;
 }
 
+// Read the running game's PE TimeDateStamp to choose the matching DLL.
+static uint32_t Read32(const unsigned char* p) {
+    return uint32_t(p[0]) | (uint32_t(p[1]) << 8) |
+           (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+}
+
+static bool ReadGameImagePath(DWORD pid, std::wstring& out) {
+    out.clear();
+    if (!pid) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    wchar_t path[1024] = {0};
+    DWORD length = 1024;
+    const bool ok = QueryFullProcessImageNameW(process, 0, path, &length) != FALSE;
+    CloseHandle(process);
+    if (!ok || !length) return false;
+    out.assign(path, length);
+    return true;
+}
+
+static LONG ReadGameBuild(const std::wstring& path) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return BUILD_UNKNOWN;
+    unsigned char header[0x400] = {0};
+    DWORD got = 0;
+    const bool ok = ReadFile(file, header, sizeof(header), &got, nullptr) != FALSE;
+    CloseHandle(file);
+    if (!ok || got < 0x40) return BUILD_UNKNOWN;
+    const uint32_t pe = Read32(header + 0x3c);
+    if (pe < 0x40 || pe + 0x10 > got || std::memcmp(header + pe, "PE\0\0", 4) != 0)
+        return BUILD_UNKNOWN;
+    const uint32_t stamp = Read32(header + pe + 8);
+    if (stamp == 0x50185C01u) return BUILD_STEAM;
+    if (stamp == 0x4A53BB67u) return BUILD_RETAIL;
+    return BUILD_UNKNOWN;
+}
+
+static LONG DetectGameBuild(DWORD pid) {
+    static DWORD cachedPid = 0;
+    static LONG cached = BUILD_UNKNOWN;
+    static bool known = false;
+    if (!pid) return BUILD_UNKNOWN;
+    if (!known || cachedPid != pid) {
+        cachedPid = pid;
+        cached = BUILD_UNKNOWN;
+        known = true;
+        std::wstring path;
+        if (ReadGameImagePath(pid, path)) {
+            cached = ReadGameBuild(path);
+            LogLine("build: pid=%lu %s", (unsigned long)pid,
+                    cached == BUILD_STEAM ? "steam-2012" :
+                    cached == BUILD_RETAIL ? "retail-2009" : "unknown");
+        } else {
+            LogLine("build: pid=%lu image path unreadable", (unsigned long)pid);
+        }
+    }
+    return cached;
+}
+
+static const char* DllNameForBuild(LONG build) {
+    if (build == BUILD_STEAM) return "adjutant.dll";
+    if (build == BUILD_RETAIL) return "adjutant_retail.dll";
+    return nullptr;
+}
+
 // ------------------------------------------------------------------ helpers
 struct FindWinCtx { DWORD pid; HWND hwnd; };
 
@@ -236,7 +305,9 @@ static bool IsDllLoaded(DWORD pid) {
     bool found = false;
     if (Module32FirstW(snap, &me)) {
         do {
-            if (_wcsicmp(me.szModule, L"adjutant.dll") == 0 || _wcsicmp(me.szModule, L"adjutant_v2.dll") == 0) {
+            if (_wcsicmp(me.szModule, L"adjutant.dll") == 0 ||
+                _wcsicmp(me.szModule, L"adjutant_retail.dll") == 0 ||
+                _wcsicmp(me.szModule, L"adjutant_v2.dll") == 0) {
                 found = true;
                 break;
             }
@@ -305,26 +376,37 @@ static bool InjectByHook(DWORD pid, const std::string& dllPath) {
 }
 
 static bool InjectDll(bool quiet) {
-    char exe[MAX_PATH] = {0};
-    GetModuleFileNameA(nullptr, exe, MAX_PATH);
-    std::string path(exe);
-    size_t pos = path.find_last_of('\\');
-    if (pos != std::string::npos) path = path.substr(0, pos + 1);
-    path += "adjutant.dll";
-    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        wchar_t mb[600];
-        swprintf(mb, 600, L"找不到 %hs", path.c_str());
-        if (!quiet) MessageBoxW(nullptr, mb, L"RA3 AI 副官", MB_ICONERROR);
-        return false;
-    }
     DWORD pid = FindGamePid();
     if (!pid) {
         if (!quiet) MessageBoxW(nullptr, L"找不到 ra3_1.12.game 进程。请先启动游戏并停留在主菜单。",
                     L"RA3 AI 副官", MB_ICONERROR);
         return false;
     }
-    LogLine("inject: pid=%lu dll=%s elevated=%d rid=0x%X seDebug=0x%X",
-            (unsigned long)pid, path.c_str(), IsElevated() ? 1 : 0,
+    const LONG build = DetectGameBuild(pid);
+    const char* dllName = DllNameForBuild(build);
+    if (!dllName) {
+        LogLine("inject: pid=%lu unknown game build", (unsigned long)pid);
+        if (!quiet) MessageBoxW(nullptr,
+                    L"无法确认游戏是 Steam 1.12 还是零售 1.12，未加载副官。\r\n"
+                    L"请核对 Data\\ra3_1.12.game 的版本。",
+                    L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    char exe[MAX_PATH] = {0};
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    std::string path(exe);
+    size_t pos = path.find_last_of('\\');
+    if (pos != std::string::npos) path = path.substr(0, pos + 1);
+    path += dllName;
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        wchar_t mb[600];
+        swprintf(mb, 600, L"找不到 %hs", path.c_str());
+        if (!quiet) MessageBoxW(nullptr, mb, L"RA3 AI 副官", MB_ICONERROR);
+        return false;
+    }
+    LogLine("inject: pid=%lu build=%s dll=%s elevated=%d rid=0x%X seDebug=0x%X",
+            (unsigned long)pid, build == BUILD_RETAIL ? "retail-2009" : "steam-2012",
+            path.c_str(), IsElevated() ? 1 : 0,
             (unsigned)IntegrityRid(), (unsigned)SeDebugAttr());
     HANDLE hProc = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
                                PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ,
@@ -379,7 +461,7 @@ static bool InjectDll(bool quiet) {
     if (!g_dllLoaded) {
         LogLine("inject: load not confirmed");
         if (!quiet) MessageBoxW(nullptr,
-                    L"注入返回了，但进程里没有 adjutant.dll（可能被安全软件拦截，或架构不对）。",
+                    L"注入返回了，但进程里没有对应的副官 DLL（可能被安全软件拦截，或架构不对）。",
                     L"RA3 AI 副官", MB_ICONWARNING);
         return false;
     }
@@ -396,15 +478,17 @@ static void RefreshUi() {
     const Link link = GetLink(g_pid, err, g_last, module);
     const bool ready = link == Link::Ready;
     const LONG localEdition = (!ready && g_pid) ? DetectGameEdition(g_pid) : -1;
+    const LONG localBuild = (!ready && g_pid) ? DetectGameBuild(g_pid) : BUILD_UNKNOWN;
     static int previous = -1;
     static DWORD previousPid = 0, previousError = 0;
     static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1;
     if (previous != (int)link || previousPid != g_pid || previousError != err ||
         previousState != g_last.state || previousSeq != g_last.tick ||
         previousNext != g_last.nextEnabled || previousDiff != g_last.nextDifficulty) {
-        LogLine("status: pid=%lu read=%lu version=%ld owner=%ld installed=%ld seq=%ld state=%ld next=%ld diff=%ld",
+        LogLine("status: pid=%lu read=%lu version=%ld owner=%ld installed=%ld seq=%ld state=%ld next=%ld diff=%ld build=%ld env=%ld",
                 g_pid, err, g_last.version, g_last.process, g_last.installed,
-                g_last.tick, g_last.state, g_last.nextEnabled, g_last.nextDifficulty);
+                g_last.tick, g_last.state, g_last.nextEnabled, g_last.nextDifficulty,
+                g_last.build, g_last.env);
         previous = (int)link;
         previousPid = g_pid;
         previousError = err;
@@ -433,8 +517,8 @@ static void RefreshUi() {
         case Link::Ready: {
             int n = 0;
             n += swprintf(buf + n, 640 - n,
-                         L"已连接  ·  %ls  ·  开局回调已就绪\r\n%ls%ls",
-                         EnvName(g_last.env),
+                         L"已连接  ·  %ls  ·  %ls  ·  开局回调已就绪\r\n%ls%ls",
+                         BuildName(g_last.build), EnvName(g_last.env),
                          g_last.tick ? L"最近一次开局    " : L"",
                          g_last.tick ? result :
                          g_last.issue ? corona::message(g_last.issue) :
@@ -458,14 +542,26 @@ static void RefreshUi() {
             L"检测到多份游戏进程。请只保留一份游戏，再加载副官。" :
             L"等待游戏启动。"; break;
         case Link::NotLoaded:
-            if (localEdition == 0)
-                text = L"已找到原版 1.12。进入主菜单后会自动加载；也可点击「加载副官」。";
+            if (localBuild == BUILD_UNKNOWN)
+                swprintf(buf, 640,
+                         L"已找到游戏，但无法确认是 Steam 1.12 还是零售 1.12 构建，未自动加载。\r\n"
+                         L"请核对 Data\\ra3_1.12.game。");
+            else if (localEdition == 0)
+                swprintf(buf, 640,
+                         L"已找到 %ls 原版。进入主菜单后会自动加载；也可点击「加载副官」。",
+                         BuildName(localBuild));
             else if (localEdition == 1)
-                text = L"已找到日冕 3.259。进入主菜单后点击「加载副官」。";
+                swprintf(buf, 640,
+                         L"已找到 %ls 日冕 3.259。进入主菜单后点击「加载副官」。",
+                         BuildName(localBuild));
             else if (localEdition == 2)
-                text = L"已找到游戏，但启动参数未通过环境识别。点击「加载副官」查看游戏端结果。";
+                swprintf(buf, 640,
+                         L"已找到 %ls 游戏，但启动参数未通过环境识别。\r\n点击「加载副官」查看游戏端结果。",
+                         BuildName(localBuild));
             else
-                text = L"已找到游戏。进入主菜单后点击「加载副官」。";
+                swprintf(buf, 640,
+                         L"已找到 %ls 游戏。进入主菜单后点击「加载副官」。",
+                         BuildName(localBuild));
             break;
         case Link::Missing: text = L"DLL 已加载，但状态通道尚未建立。\r\n若持续如此，请完全退出游戏后重开，并使用同一套文件。"; break;
         case Link::Denied: text = L"系统拒绝访问副官的状态通道（错误 5）。"; break;
@@ -483,7 +579,7 @@ static void RefreshUi() {
             if (g_last.issue)
                 swprintf(buf, 640, L"%ls。本局副官未启用。", corona::message(g_last.issue));
             else
-                text = L"开局接口未通过版本检查，已停用。请核对原版 1.12 或日冕 3.259。";
+                text = L"开局接口未通过版本检查，已停用。\r\n请核对 Steam / 零售 1.12 游戏文件，以及日冕版本。";
             break;
     }
     SetWindowTextW(g_status, text ? text : buf);
@@ -506,19 +602,21 @@ static void RefreshUi() {
             SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
     }
 
-    // Preserve each tested injection timing: the stock game auto-loads as in
-    // 2.1; the Corona client launch waits for the main-menu button as in 2.2.
+    // Stock games auto-load at the main menu; the Corona client launch waits
+    // for the button as in the verified 2.2 path. The build chooses the DLL.
     static DWORD autoTriedPid = 0;
     if (!g_pid) {
         autoTriedPid = 0;
     } else if (link == Link::NotLoaded && autoTriedPid != g_pid) {
         autoTriedPid = g_pid;
-        if (localEdition == 0) {
-            LogLine("auto: stock game pid=%lu -> injecting", (unsigned long)g_pid);
+        if (localEdition == 0 && localBuild != BUILD_UNKNOWN) {
+            LogLine("auto: %s stock game pid=%lu -> injecting",
+                    localBuild == BUILD_RETAIL ? "retail-2009" : "steam-2012",
+                    (unsigned long)g_pid);
             InjectDll(true);
         } else {
-            LogLine("auto: game pid=%lu edition=%ld -> manual load required",
-                    (unsigned long)g_pid, localEdition);
+            LogLine("auto: game pid=%lu edition=%ld build=%ld -> manual load required",
+                    (unsigned long)g_pid, localEdition, localBuild);
         }
     }
 }
@@ -584,7 +682,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     wc.lpszClassName = L"Ra3AdjutantLauncher";
     RegisterClassExW(&wc);
 
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"RA3 AI 副官 2.3 · 自动识别原版 / 日冕",
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
+                                L"RA3 AI 副官 2.4 · 自动识别 Steam / 零售 · 原版 / 日冕",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);

@@ -28,8 +28,8 @@ int main() {
     World w;
     auto read=[&](U a,void* dst,size_t n){return w.get(a,dst,n);};
     assert(nativeBuild(read));
-    w.mem[0x876a12]=0;
-    assert(!nativeBuild(read)); w.mem[0x876a12]=0xe8;
+    w.mem[ra3build::entry+0x52]=0;
+    assert(!nativeBuild(read)); w.mem[ra3build::entry+0x52]=0xe8;
     Control c{};
     auto invoke=[&](U p,U o,bool back,U id,U before,U target){
         U actual=0;

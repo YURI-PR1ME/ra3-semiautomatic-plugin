@@ -13,6 +13,13 @@ static void checkImage(const char *path) {
         std::memcpy(dest,bytes.data()+addr-sel::base,size);
         return true;
     };
+    auto at=[&](U a){U v=0; assert(read(a,&v,4)); return v;};
+    // Addresses used by the match setup and player lookup must still point at
+    // the expected functions and data in this build.
+    assert(at(dispatch+0x29)==sel::players);
+    assert(at(ra3build::createAI)==0x8bf18b56u);
+    assert(at(ra3build::createAI+4)==0x00008c8eu);
+    assert(at(ra3build::teamSetup)==0x530cec83u);
     using corona::Provider;
     const auto provider=[](U) { return Provider::Enhancer; };
     orders::coronaMode=false;
@@ -21,12 +28,13 @@ static void checkImage(const char *path) {
     assert(tacticalBuild(read));
     struct Sample { U address; corona::Reason reason; };
     const Sample samples[]={
-        {0x539f1d,corona::HumanQueue},{aiDispatchCall,corona::AiQueue},
+        {queueBlock+2,corona::HumanQueue},{aiDispatchCall,corona::AiQueue},
         {dispatch,corona::Dispatch},{fillCall,corona::Recipients},
-        {playerFill+2,corona::PlayerGroup},{0x87cc5f,corona::TeamData},
-        {0x8c0856,corona::AiSelection},{0x879d38,corona::TeamSelect},
+        {playerFill+2,corona::PlayerGroup},{ra3build::teamDataFunc+0x2f,corona::TeamData},
+        {ra3build::aiSelect1+0x16,corona::AiSelection},
+        {ra3build::teamSelectFunc+0x58,corona::TeamSelect},
         {resolve,corona::Resolve},{addObject,corona::AddGroup},
-        {0x537564+4*(0x214-0x1f8),corona::Commands}
+        {messageTable+4*(0x214-0x1f8),corona::Commands}
     };
     for (const auto &sample:samples) {
         auto &byte=bytes[sample.address-sel::base];
@@ -50,8 +58,8 @@ static void checkImage(const char *path) {
     assert(!orders::supported(read));
     orders::coronaMode=true;
     assert(checkIsolation(read,dispatch,playerFill,[](U){return Provider::Unknown;})==corona::Dispatch);
-    for (const Sample sample : {Sample{0x533cf9u,corona::DispatchArgs},
-                                Sample{0x53755eu,corona::DispatchReturn},
+    for (const Sample sample : {Sample{dispatch+9,corona::DispatchArgs},
+                                Sample{dispatch+0x386e,corona::DispatchReturn},
                                 Sample{fillCall,corona::Recipients},
                                 Sample{aiDispatchCall,corona::AiQueue}}) {
         bytes[sample.address-sel::base]^=1;
@@ -62,37 +70,40 @@ static void checkImage(const char *path) {
     orders::coronaMode=false;
     assert(orders::supported(read));
     puts("PASS: Corona provider, foreign provider rejection, arguments, return, group and AI queue; stock mode rejects the hook");
-    for (U address:{makeAiOrder,addPoint,addInt,addId,0x8be4a6u,0x8de0deu,
-                    0x5353f7u,0x53502fu,0x535c07u,0x9034ceu}) {
+    for (U address:{makeAiOrder,addPoint,addInt,addId,makeAiOrder+0x36,
+                    ra3build::gameLogicSite+4,dispatch+0x1707,dispatch+0x133f,
+                    dispatch+0x1f17,ra3build::commandFunc+0x2fe}) {
         bytes[address-sel::base]^=1;
         assert(!tacticalBuild(read));
         bytes[address-sel::base]^=1;
     }
-    puts("PASS: Steam 1.12 tactical queue, typed arguments, ground, object, guard, stop and frame clock");
+    puts("PASS: stock 1.12 tactical queue, typed arguments, ground, object, guard, stop and frame clock");
     assert(productionBuild(read));
-    for (U address:{0x535ea5u,0x53621du,0x5363f2u,0x535f48u,0x5362adu,0x5364b2u,
-                    0x755eb6u,0x755ebfu,0x536494u,0x907e61u,0x91520eu}) {
+    for (U address:{dispatch+0x21b5,dispatch+0x252d,dispatch+0x2702,dispatch+0x2258,
+                    dispatch+0x25bd,dispatch+0x27c2,ra3build::producerCheck+6,
+                    ra3build::producerCheck+0xf,dispatch+0x27a4,
+                    ra3build::prodCall1+0xa1,ra3build::prodCall3+0x3ee}) {
         bytes[address-sel::base]^=1;
         assert(!productionBuild(read));
         assert(orders::supported(read));
         bytes[address-sel::base]^=1;
     }
-    puts("PASS: Steam 1.12 production, construction and placement producer IDs and queue checks");
+    puts("PASS: stock 1.12 production, construction and placement producer IDs and queue checks");
     for (U kind=0x1f8;kind<=0x24e;++kind) if (unitOrder(kind)) {
         U branch=0,op=0;
-        assert(word(read,0x537564+4*(kind-0x1f8),branch));
+        assert(word(read,messageTable+4*(kind-0x1f8),branch));
         // EBX holds the command group. The formation order first reads arguments.
         assert(word(read,branch+(kind==0x22c ? 0x5f : 0),op));
         assert((op&0xffff)==0xdb85);
     }
     for (U address:{aiDispatchCall,fillCall+2,playerFill+2,resolve,addObject,
-                   release,0x533d14u,0x87cc5fu,0x539f47u}) {
+                   release,dispatch+0x24,ra3build::teamDataFunc+0x2f,queueBlock+0x2c}) {
         bytes[address-sel::base]^=1;
         assert(!orders::supported(read));
         bytes[address-sel::base]^=1;
     }
     assert(orders::supported(read));
-    puts("PASS: Steam 1.12 command queues, dispatcher, player group, team, resolver and changed signatures");
+    puts("PASS: stock 1.12 command queues, dispatcher, player group, team, resolver and changed signatures");
 }
 
 int main(int argc,char **argv) {

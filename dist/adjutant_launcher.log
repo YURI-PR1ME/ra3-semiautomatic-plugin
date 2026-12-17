@@ -1,21 +1,13 @@
 start: elevated=1 rid=0x3000 seDebug=0x2
-status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
-detect: pid=18712 edition=0
-status: pid=18712 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
-auto: stock game pid=18712 -> injecting
-inject: pid=18712 dll=C:\Users\Cartan\Desktop\test\RA3-Adjutant-2.3\dist\adjutant.dll elevated=1 rid=0x3000 seDebug=0x2
-module: detected, pid=18712; checking control status
-status: pid=18712 read=0 version=23 owner=18712 installed=1 seq=0 state=0 next=1 diff=2
-status: pid=18712 read=0 version=23 owner=18712 installed=1 seq=1 state=6 next=1 diff=2
-status: pid=18712 read=0 version=23 owner=18712 installed=1 seq=1 state=0 next=1 diff=2
-status: pid=18712 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
-status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
-detect: pid=23948 edition=1
-status: pid=23948 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
-auto: game pid=23948 edition=1 -> manual load required
-inject: pid=23948 dll=C:\Users\Cartan\Desktop\test\RA3-Adjutant-2.3\dist\adjutant.dll elevated=1 rid=0x3000 seDebug=0x2
-module: detected, pid=23948; checking control status
-status: pid=23948 read=0 version=23 owner=23948 installed=1 seq=0 state=0 next=1 diff=2
-status: pid=23948 read=0 version=23 owner=23948 installed=1 seq=1 state=6 next=1 diff=2
-status: pid=23948 read=0 version=23 owner=23948 installed=1 seq=1 state=0 next=1 diff=2
-status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0
+status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0
+detect: pid=13892 edition=0
+build: pid=13892 retail-2009
+status: pid=13892 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0
+auto: retail-2009 stock game pid=13892 -> injecting
+inject: pid=13892 build=retail-2009 dll=C:\Users\Cartan\Desktop\test\RA3-Adjutant-2.4\dist\adjutant_retail.dll elevated=1 rid=0x3000 seDebug=0x2
+module: detected, pid=13892; checking control status
+status: pid=13892 read=0 version=24 owner=13892 installed=1 seq=0 state=0 next=1 diff=2 build=2 env=1
+status: pid=13892 read=0 version=24 owner=13892 installed=1 seq=1 state=6 next=1 diff=2 build=2 env=1
+status: pid=13892 read=0 version=24 owner=13892 installed=1 seq=1 state=0 next=1 diff=2 build=2 env=1
+status: pid=13892 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0
+status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0

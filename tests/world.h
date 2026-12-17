@@ -25,10 +25,13 @@ struct World {
     }
     World() {
         put(sel::base+60,0x100); put(sel::base+0x100,0x4550);
-        put(sel::base+0x108,0x50185c01); put(0x58311c,sel::global);
+        put(sel::base+0x108,ra3build::stamp); put(ra3build::selectionCheck,sel::global);
         put(entry,0x008c818b); put(entry+4,0xc0850000); put(entry+8,0x4f74);
-        call(0x5c51c1,entry); call(0x8769ea,0x7ec5a0); call(0x876a06,0x7ec5a0);
-        call(0x8769f6,0x916310); call(0x876a12,0x90b050);
+        call(ra3build::entryExternalCall,entry);
+        call(entry+0x2a,ra3build::helper7EC5A0);
+        call(entry+0x46,ra3build::helper7EC5A0);
+        call(entry+0x36,ra3build::helper916310);
+        call(entry+0x52,ra3build::helper90B050);
         put(sel::players,pl); put(pl+0x28,player); put(player+0x8c,ai); put(player+0x90,mgr);
         put(ai+0x10,manual); put(player+0xac,automatic);
         put(manual+4,proto); put(automatic+4,proto); put(squad+4,proto); put(squad2+4,proto);

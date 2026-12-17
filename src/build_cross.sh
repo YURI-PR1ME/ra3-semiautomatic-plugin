@@ -13,8 +13,12 @@ cxx() {
 }
 cxx -shared src/adjutant_test.cpp src/exports.def -o build/dist/adjutant.dll \
     -lkernel32 -luser32 -lgdi32
+cxx -shared -DRA3_BUILD_RETAIL=1 src/adjutant_test.cpp src/exports.def -o build/dist/adjutant_retail.dll \
+    -lkernel32 -luser32 -lgdi32
 cxx -Wl,--subsystem,windows src/adjutant_launcher.cpp -o build/dist/adjutant_launcher.exe \
     -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
 objdump -p build/dist/adjutant.dll > build/pe-info.txt
 grep -E ' AdjHookProc$' build/pe-info.txt
-file build/dist/adjutant.dll build/dist/adjutant_launcher.exe
+objdump -p build/dist/adjutant_retail.dll > build/pe-info-retail.txt
+grep -E ' AdjHookProc$' build/pe-info-retail.txt
+file build/dist/adjutant.dll build/dist/adjutant_retail.dll build/dist/adjutant_launcher.exe

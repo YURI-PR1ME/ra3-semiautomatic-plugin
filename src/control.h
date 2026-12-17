@@ -3,7 +3,7 @@
 #include <cstring>
 #include "corona.h"
 
-// RA3 AI 副官 v2.3（原版 / 日冕自动识别）
+// RA3 AI 副官 v2.4（Steam / 零售 1.12，原版 / 日冕自动识别）
 //
 // The test uses its own name and never touches the game's channel.
 #ifdef EXIT_TEST
@@ -15,13 +15,15 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-    STATUS_VERSION = 23,
+    STATUS_VERSION = 24,
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
 };
 
 // Runtime environment detected by the DLL from the game's command line.
 enum : LONG { ENV_UNKNOWN = 0, ENV_STOCK = 1, ENV_CORONA = 2 };
+// Game executable build. The launcher selects the matching DLL.
+enum : LONG { BUILD_UNKNOWN = 0, BUILD_STEAM = 1, BUILD_RETAIL = 2 };
 
 // Difficulty values match Player::createAI's difficulty switch:
 //   0=EASY("EASY") 1=MEDIUM("MEDM") 2=HARD("HARD") 3=BRUTAL("BRUT")
@@ -48,9 +50,9 @@ struct CtrlBlock {
     volatile LONG nextDifficulty;           // +0x28 next-match difficulty 0..3
     volatile LONG curDifficulty;            // +0x2C difficulty used by the last setup
     volatile LONG version, process, installed, aiPaused;  // +0x30 .. +0x3C
-    volatile LONG nextMode, curMode, env;                // +0x40 .. +0x48
+    volatile LONG nextMode, curMode, env, build;         // +0x40 .. +0x4C
 };
-static_assert(sizeof(CtrlBlock) == 76, "incompatible controller layout");
+static_assert(sizeof(CtrlBlock) == 80, "incompatible controller layout");
 
 static inline bool SetMode(CtrlBlock* block,DWORD pid,LONG mode) {
     if (!block || block->magic!=CTRL_MAGIC || block->version!=STATUS_VERSION ||
@@ -165,5 +167,13 @@ static inline const wchar_t* EnvName(LONG env) {
         case ENV_STOCK:  return L"原版 1.12";
         case ENV_CORONA: return L"日冕 3.259";
         default:         return L"未确认环境";
+    }
+}
+
+static inline const wchar_t* BuildName(LONG build) {
+    switch (build) {
+        case BUILD_STEAM:  return L"Steam 1.12";
+        case BUILD_RETAIL: return L"零售 1.12";
+        default:           return L"未确认构建";
     }
 }

@@ -1,213 +1,51 @@
 
 ================================================
-RA3 Adjutant v2.3 (auto-detect stock / Corona 3.259) loaded  (build Dec 17 2026 19:02:29)
+RA3 Adjutant v2.4 (retail-2009) loaded  (build Dec 17 2026 20:56:23)
   control via adjutant_launcher.exe (shared memory)
 ================================================
-control: online, version=23 pid=18712
+control: online, version=24 pid=13892
 compat: phase=menu env=stock-1.12
-team-hook installed at 0x008931C0 (stub=0x01440000 tramp=0x02D40000)
+team-hook installed at 0x00855240 (stub=0x013A0000 tramp=0x013B0000)
 selection: state=0
-selection: 19:05:51.233 mgr=047F9318 local=04661EF0 count=0 objects=0 own=0
+selection: 20:59:32.326 mgr=02F42430 local=02EACF50 count=0 objects=0 own=0
 compat: phase=match seq=1 env=stock-1.12
-setup: sequence=1 outcome=1 thread=17588
+setup: sequence=1 outcome=1 thread=8588
 tactics: match=1 supported=1
-orders: ready match=1 localIndex=2 thread=17588 selectedOnly=0
-setup: sequence=1 outcome=6 thread=17588
+orders: ready match=1 localIndex=2 thread=8588 selectedOnly=0
+setup: sequence=1 outcome=6 thread=8588
 setup: createAI difficulty=2
-handoff: armed match=1 tid=17588
-handoff: game timer active tid=17588
-selection: 19:06:12.138 mgr=047F9318 local=046645B0 count=0 objects=0 own=0
-production: allow msg=207 producer=768 product=CF8D9F20 args=3 decoded=1
-orders: dbg proc msg=0812bfd0 kind=207 index=2 ws=0
-production: allow msg=209 producer=768 product=CF8D9F20 args=5 decoded=1
-orders: dbg proc msg=0812d2d8 kind=209 index=2 ws=0
-orders: dbg other-index msg=0812d3b8 kind=205 index=3 localIndex=2
-orders: dbg proc msg=0617cab0 kind=24E index=2 ws=0
-orders: dbg other-index msg=0617cba8 kind=24E index=3 localIndex=2
-orders: dbg other-index msg=06179700 kind=205 index=3 localIndex=2
-orders: dbg other-index msg=05b2e6d0 kind=1F5 index=3 localIndex=2
-orders: dbg other-index msg=06175998 kind=200 index=3 localIndex=2
-orders: dbg other-index msg=064adbb8 kind=205 index=3 localIndex=2
-production: allow msg=207 producer=768 product=C45AAEAB args=3 decoded=1
-orders: dbg proc msg=08297fe8 kind=207 index=2 ws=0
-production: allow msg=209 producer=768 product=C45AAEAB args=5 decoded=1
-orders: dbg proc msg=0812cba0 kind=209 index=2 ws=0
-orders: dbg other-index msg=08146298 kind=1F5 index=3 localIndex=2
-orders: dbg other-index msg=064c9ca0 kind=200 index=3 localIndex=2
-orders: dbg other-index msg=064b6508 kind=1F5 index=3 localIndex=2
-orders: dbg other-index msg=064aebd0 kind=200 index=3 localIndex=2
-selection: 19:06:26.761 mgr=047F9318 local=04661EF0 count=0 objects=0 own=0
-handoff: match ended, cleared
-
-================================================
-RA3 Adjutant v2.3 (auto-detect stock / Corona 3.259) loaded  (build Dec 17 2026 19:02:29)
-  control via adjutant_launcher.exe (shared memory)
-================================================
-control: online, version=23 pid=23948
-compat: phase=menu env=corona-3.259
-compat: phase=menu dispatcher=stock
-compat: phase=menu reason=ok production=1 tactics=1 handoff=1
-team-hook installed at 0x008931C0 (stub=0x45220000 tramp=0x45230000)
-selection: 19:06:59.115 mgr=032E1EE0 local=0316AF50 count=0 objects=0 own=0
-compat: phase=match seq=1 env=corona-3.259
-compat: phase=match seq=1 player=ok production=1
-setup: sequence=1 outcome=1 thread=25860
-tactics: match=1 supported=1
-orders: ready match=1 localIndex=2 thread=25860 selectedOnly=0
-setup: sequence=1 outcome=6 thread=25860
-setup: createAI difficulty=2
-handoff: armed match=1 tid=25860
-handoff: game timer active tid=25860
-selection: 19:07:15.986 mgr=032E1EE0 local=0316D610 count=0 objects=0 own=0
-production: allow msg=207 producer=803 product=7D63B2EF args=3 decoded=1
-orders: dbg proc msg=08635870 kind=207 index=2 ws=0
-orders: dbg other-index msg=08635c88 kind=207 index=3 localIndex=2
-production: allow msg=209 producer=803 product=7D63B2EF args=5 decoded=1
-orders: dbg proc msg=06f7e9b8 kind=209 index=2 ws=0
-production: allow msg=207 producer=803 product=15B5C047 args=3 decoded=1
-orders: dbg proc msg=0861bba8 kind=207 index=2 ws=0
-orders: dbg proc msg=08637368 kind=24E index=2 ws=0
-orders: dbg other-index msg=0863f8b8 kind=24E index=3 localIndex=2
-production: allow msg=209 producer=803 product=15B5C047 args=5 decoded=1
-orders: dbg proc msg=0865fc08 kind=209 index=2 ws=0
-orders: dbg other-index msg=08824a80 kind=209 index=3 localIndex=2
-orders: dbg other-index msg=08635870 kind=207 index=3 localIndex=2
-production: allow msg=205 producer=822 product=727FF6F5 args=4 decoded=1
-orders: dbg proc msg=088131c8 kind=205 index=2 ws=0
-production: allow msg=207 producer=803 product=E7B1F1F5 args=3 decoded=1
-orders: dbg proc msg=087788e0 kind=207 index=2 ws=0
-production: allow msg=209 producer=803 product=E7B1F1F5 args=5 decoded=1
-orders: dbg proc msg=087c3e00 kind=209 index=2 ws=0
-orders: dbg other-index msg=0881ffc0 kind=205 index=3 localIndex=2
-production: allow msg=205 producer=822 product=51A8FBE1 args=4 decoded=1
-orders: dbg proc msg=086ffab8 kind=205 index=2 ws=0
-orders: dbg proc msg=05031610 kind=1FB index=2 ws=1
-orders: select source=ai msg=1FB count=1 first=882
-orders: dbg proc msg=08715500 kind=22C index=2 ws=0
-orders: source=ai msg=22C ids=[882] aiChanges=1 aiReads=10
-orders: dbg proc msg=0865b870 kind=1FB index=2 ws=1
-orders: select source=ai msg=1FB count=1 first=882
-orders: dbg proc msg=0883c050 kind=22C index=2 ws=0
-orders: source=ai msg=22C ids=[882] aiChanges=2 aiReads=11
-orders: dbg other-index msg=08651fc8 kind=205 index=3 localIndex=2
-orders: dbg other-index msg=087003a0 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=08825900 kind=22C index=3 localIndex=2
-orders: dbg other-index msg=0877b868 kind=209 index=3 localIndex=2
-production: allow msg=205 producer=822 product=51A8FBE1 args=4 decoded=1
-orders: dbg proc msg=04fae3c0 kind=205 index=2 ws=0
-orders: dbg other-index msg=087858b8 kind=207 index=3 localIndex=2
-orders: dbg other-index msg=08705810 kind=205 index=3 localIndex=2
-orders: dbg other-index msg=07a9e028 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=08705d28 kind=22C index=3 localIndex=2
-orders: dbg proc msg=0883c050 kind=1FB index=2 ws=1
-orders: select source=ai msg=1FB count=1 first=895
-orders: dbg proc msg=086270a8 kind=214 index=2 ws=0
-orders: source=ai msg=214 ids=[895] aiChanges=3 aiReads=13
-orders: dbg other-index msg=08783f50 kind=205 index=3 localIndex=2
-orders: dbg other-index msg=07a8d2e8 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=0871eb18 kind=22C index=3 localIndex=2
-orders: dbg other-index msg=086581d8 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=07a8d2e8 kind=22C index=3 localIndex=2
-production: allow msg=205 producer=822 product=33DFE2A4 args=4 decoded=1
-orders: dbg proc msg=087f4c98 kind=205 index=2 ws=0
-orders: dbg other-index msg=087bf580 kind=205 index=3 localIndex=2
-orders: dbg other-index msg=08643120 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=087e4eb8 kind=22C index=3 localIndex=2
-orders: dbg other-index msg=086f9900 kind=1FB index=3 localIndex=2
-orders: dbg other-index msg=0883ff20 kind=22C index=3 localIndex=2
-orders: dbg proc msg=086fb280 kind=1FB index=2 ws=1
-orders: select source=ai msg=1FB count=1 first=910
-orders: dbg proc msg=086f9900 kind=214 index=2 ws=0
-orders: source=ai msg=214 ids=[910] aiChanges=4 aiReads=15
-production: allow msg=207 producer=803 product=CD6164E6 args=3 decoded=1
-orders: dbg proc msg=08834c80 kind=207 index=2 ws=0
-production: allow msg=209 producer=803 product=CD6164E6 args=5 decoded=1
-orders: dbg proc msg=086fb280 kind=209 index=2 ws=0
-orders: dbg proc msg=08705c40 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=08786b08 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=5 aiReads=18
-production: allow msg=205 producer=822 product=51A8FBE1 args=4 decoded=1
-orders: dbg proc msg=07a8b390 kind=205 index=2 ws=0
-orders: dbg proc msg=087f6e28 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=0875a7d8 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=6 aiReads=20
-orders: dbg proc msg=087fbfa8 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=0507cad8 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=7 aiReads=21
-orders: dbg proc msg=07ab56e8 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=08785750 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=8 aiReads=22
-orders: dbg proc msg=04f96f20 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=087c56d0 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=9 aiReads=23
-orders: dbg proc msg=08825420 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=04a9d760 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=10 aiReads=24
-orders: dbg proc msg=04a9d760 kind=1FB index=2 ws=1
-orders: select source=ai msg=1FB count=1 first=882
-orders: dbg proc msg=087791c8 kind=22C index=2 ws=0
-orders: source=ai msg=22C ids=[882] aiChanges=11 aiReads=25
-production: allow msg=205 producer=822 product=51A8FBE1 args=4 decoded=1
-orders: dbg proc msg=05086520 kind=205 index=2 ws=0
-orders: dbg proc msg=086f06f8 kind=1F5 index=2 ws=1
-orders: select source=ai msg=1F5 count=1 first=946
-orders: dbg proc msg=0870dcd8 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=12 aiReads=27
-orders: dbg proc msg=0507fa48 kind=1F5 index=2 ws=1
-orders: dbg proc msg=08765a18 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=13 aiReads=28
-orders: dbg proc msg=05dd9058 kind=1FB index=2 ws=1
-orders: dbg proc msg=086efa68 kind=214 index=2 ws=0
-orders: source=ai msg=214 ids=[954] aiChanges=14 aiReads=29
-orders: dbg proc msg=04f9a6b8 kind=1F5 index=2 ws=1
-orders: dbg proc msg=04fbee70 kind=1FE index=2 ws=0
-orders: source=ai msg=1FE ids=[946] aiChanges=15 aiReads=30
-orders: source=ai msg=1FE ids=[946] aiChanges=16 aiReads=31
-orders: source=ai msg=1FE ids=[946] aiChanges=17 aiReads=32
-production: allow msg=207 producer=803 product=CD6164E6 args=3 decoded=1
-production: allow msg=209 producer=803 product=CD6164E6 args=5 decoded=1
-orders: source=ai msg=1FE ids=[946] aiChanges=18 aiReads=35
-production: allow msg=205 producer=822 product=6C3AF682 args=4 decoded=1
-orders: source=ai msg=20D ids=[954] aiChanges=19 aiReads=37
-orders: source=ai msg=1FE ids=[946] aiChanges=20 aiReads=38
-orders: source=ai msg=1FE ids=[946] aiChanges=24 aiReads=39
-orders: source=ai msg=214 ids=[954] aiChanges=25 aiReads=40
-orders: source=ai msg=214 ids=[987] aiChanges=26 aiReads=41
-orders: source=ai msg=1FE ids=[946] aiChanges=27 aiReads=42
-orders: source=ai msg=201 ids=[882] aiChanges=28 aiReads=43
-orders: source=ai msg=214 ids=[882] aiChanges=29 aiReads=44
-orders: source=ai msg=201 ids=[882] aiChanges=30 aiReads=45
-orders: source=ai msg=1FE ids=[946] aiChanges=31 aiReads=46
-orders: source=ai msg=1FE ids=[946] aiChanges=32 aiReads=47
-orders: source=ai msg=214 ids=[882] aiChanges=33 aiReads=48
-orders: source=ai msg=20D ids=[954] aiChanges=34 aiReads=49
-orders: source=ai msg=201 ids=[882] aiChanges=35 aiReads=50
-orders: source=ai msg=214 ids=[882] aiChanges=37 aiReads=51
-orders: source=ai msg=201 ids=[882] aiChanges=39 aiReads=52
-orders: source=ai msg=1FE ids=[946] aiChanges=41 aiReads=53
-orders: source=ai msg=214 ids=[882] aiChanges=42 aiReads=54
-orders: source=ai msg=214 ids=[954] aiChanges=43 aiReads=55
-orders: source=ai msg=201 ids=[882] aiChanges=44 aiReads=56
-orders: source=ai msg=214 ids=[882] aiChanges=45 aiReads=57
-orders: source=ai msg=1FE ids=[946] aiChanges=46 aiReads=58
-orders: source=ai msg=201 ids=[882] aiChanges=47 aiReads=59
-orders: source=ai msg=20D ids=[954] aiChanges=48 aiReads=60
-orders: source=ai msg=1FE ids=[946] aiChanges=52 aiReads=61
-orders: source=ai msg=214 ids=[954] aiChanges=53 aiReads=62
-orders: source=ai msg=22C ids=[946] aiChanges=54 aiReads=63
-orders: source=ai msg=1FE ids=[946] aiChanges=55 aiReads=64
-production: allow msg=205 producer=822 product=6C3AF682 args=4 decoded=1
-orders: source=ai msg=1FE ids=[946] aiChanges=56 aiReads=66
-orders: source=ai msg=1FE ids=[946] aiChanges=57 aiReads=67
-orders: source=ai msg=214 ids=[1025] aiChanges=58 aiReads=68
-orders: source=ai msg=1FE ids=[946] aiChanges=59 aiReads=69
-orders: source=ai msg=1FE ids=[946] aiChanges=60 aiReads=70
-orders: source=ai msg=1FE ids=[946] aiChanges=61 aiReads=71
-selection: 19:08:19.614 mgr=032E1EE0 local=0316AF50 count=0 objects=0 own=0
+handoff: armed match=1 tid=8588
+selection: 20:59:54.215 mgr=02F42430 local=02EAF610 count=0 objects=0 own=0
+handoff: game timer active tid=8588
+production: allow msg=207 producer=1375 product=CF8D9F20 args=3 decoded=1
+orders: dbg proc msg=0651b9f0 kind=207 index=2 ws=0
+production: allow msg=209 producer=1375 product=CF8D9F20 args=5 decoded=1
+orders: dbg proc msg=0651bc10 kind=209 index=2 ws=0
+orders: dbg other-index msg=0689d970 kind=207 index=3 localIndex=2
+orders: dbg other-index msg=04b8fd80 kind=209 index=3 localIndex=2
+orders: dbg other-index msg=060a19e8 kind=207 index=4 localIndex=2
+orders: dbg other-index msg=06519080 kind=209 index=4 localIndex=2
+orders: dbg other-index msg=04ba2c40 kind=205 index=5 localIndex=2
+orders: dbg proc msg=04bab680 kind=24E index=2 ws=0
+orders: dbg other-index msg=04bab6f8 kind=24E index=3 localIndex=2
+orders: dbg other-index msg=04ba8ab8 kind=24E index=4 localIndex=2
+orders: dbg other-index msg=04b92f30 kind=24E index=5 localIndex=2
+orders: dbg other-index msg=04bad578 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04bab9a8 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04b8fc70 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04b91a48 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04b923c0 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04b8ee60 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04b929e8 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04ba48b0 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04b92338 kind=205 index=5 localIndex=2
+orders: dbg other-index msg=06bca958 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=06bcc328 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04bbf108 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04b42410 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=04b82698 kind=1F5 index=3 localIndex=2
+orders: dbg other-index msg=04b91a48 kind=1FE index=3 localIndex=2
+orders: dbg other-index msg=06115c48 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=060bde38 kind=200 index=5 localIndex=2
+selection: 21:00:04.093 mgr=02F42430 local=02EACF50 count=0 objects=0 own=0
 handoff: match ended, cleared

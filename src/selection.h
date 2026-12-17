@@ -2,12 +2,13 @@
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
+#include "build_profile.h"
 
 // Steam RA3 1.12. All addresses and pointers refer to the 32-bit game.
 // Reader signature: bool read(uint32_t address, void* dst, size_t length).
 namespace sel {
 using U = std::uint32_t;
-constexpr U base = 0x00400000, global = 0x00CE08DC, players = 0x00CEDE2C;
+constexpr U base = 0x00400000, global = ra3build::selectionGlobal, players = ra3build::players;
 constexpr U limit = 512;
 struct Item {
     U drawable, object, id, team, owner, vtable, back, marked;
@@ -23,8 +24,8 @@ bool supported(Read read) {
     U pe = 0, stamp = 0, sig = 0;
     return read(base+0x3c,&pe,4) && pe>=64 && pe<=4096 &&
            read(base+pe,&sig,4) && sig==0x4550 &&
-           read(base+pe+8,&stamp,4) && stamp==0x50185C01 &&
-           read(0x0058311C,&sig,4) && sig==global;
+           read(base+pe+8,&stamp,4) && stamp==ra3build::stamp &&
+           read(ra3build::selectionCheck,&sig,4) && sig==global;
 }
 inline bool valid(U p) { return p>=0x10000 && p<=0xffffefff && !(p&3); }
 template<class Read>

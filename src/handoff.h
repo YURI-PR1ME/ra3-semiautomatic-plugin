@@ -4,7 +4,7 @@
 // Pure match / selection policy. No Win32, global hooks or engine writes here.
 namespace handoff {
 using sel::U;
-constexpr U entry = 0x008769C0, objectVt = 0x00C54BB0;
+constexpr U entry = ra3build::entry, objectVt = ra3build::objectVt;
 enum class Action { None, Take, Give };
 struct Keys {
     bool primed=false, held=false;
@@ -56,9 +56,9 @@ bool nativeBuild(Read read) {
         unsigned char op=0; U rel=0;
         return read(at,&op,1) && op==0xe8 && word(read,at+1,rel) && at+5+rel==target;
     };
-    return calls(0x005c51c1,entry) &&
-           calls(0x008769ea,0x007ec5a0) && calls(0x00876a06,0x007ec5a0) &&
-           calls(0x008769f6,0x00916310) && calls(0x00876a12,0x0090b050);
+    return calls(ra3build::entryExternalCall,entry) &&
+           calls(entry+0x2a,ra3build::helper7EC5A0) && calls(entry+0x46,ra3build::helper7EC5A0) &&
+           calls(entry+0x36,ra3build::helper916310) && calls(entry+0x52,ra3build::helper90B050);
 }
 template<class Read>
 bool current(Read read, const Match &m) {
@@ -151,7 +151,7 @@ struct List {
     }
 };
 
-// Steam 1.12 ThingTemplate::KindOf. Recheck when dispatching, e.g. after
+    // 1.12 ThingTemplate::KindOf. Recheck when dispatching, e.g. after
 // deployment into a structure. Ignore unknown types and incomplete reads.
 template<class Read>
 Role roleOf(Read read,U object,bool buildings=true) {

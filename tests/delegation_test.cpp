@@ -13,22 +13,27 @@ static void checkImage(const char *path) {
     };
     auto at=[&](U a){U n=0; assert(word(read,a,n)); return n;};
     assert(nativeBuild(read));
+    assert(at(handoff::objectVt)==ra3build::objectVtFirst);
     for (auto kind : {std::pair<U,const char*>{4,"IMMOBILE"}, {9,"STRUCTURE"},
                      {10,"INFANTRY"},{14,"AIRCRAFT"},{18,"COMMANDCENTER"},{204,"VEHICLE"},
                      {207,"CONSTRUCTION_YARD"}}) {
-        U field=0xbdf9e0+kind.first*8;
+        U field=ra3build::kindTable+kind.first*8;
         char name[32]{};
         assert(at(field+4)==kind.first && read(at(field),name,strlen(kind.second)+1));
         assert(!std::strcmp(name,kind.second));
     }
-    assert(at(0x80be56)==0x8b04578b && at(0x80be5b)==0xc0);
+    assert(at(ra3build::displayFunc+0x2f6)==0x8b04578b &&
+           at(ra3build::displayFunc+0x2fb)==0xc0);
     // The stock renderer consults the player's AI state before testing
     // each object's visibility. These are read-only checks of the game file.
-    assert(at(0x5846e9)+0x5846ed==0x87ce40 && at(0x87ce57)==0x008cbe83);
-    assert(at(0x87ce71)==0x002c7e83 && at(0xc61074)==0x742ef0);
-    assert((at(0x742ef0)&0xffffff)==0xc301b0);
-    assert(at(0x58472d)==0x15247c80 && at(0x58473c)+0x584740==0x739ea0);
-    puts("PASS: Steam 1.12 selection, handoff, KindOf table and stock fog decision sites");
+    assert(at(ra3build::fogFunc+0x2d9)+(ra3build::fogFunc+0x2dd)==ra3build::fogDecideFunc &&
+           at(ra3build::fogDecideFunc+0x17)==0x008cbe83);
+    assert(at(ra3build::fogDecideFunc+0x31)==0x002c7e83 &&
+           at(ra3build::fogDataSlot)==ra3build::revisionFunc);
+    assert((at(ra3build::revisionFunc)&0xffffff)==0xc301b0);
+    assert(at(ra3build::fogFunc+0x31d)==0x15247c80 &&
+           at(ra3build::fogFunc+0x32c)+(ra3build::fogFunc+0x330)==ra3build::fogCallTarget);
+    puts("PASS: 1.12 selection, handoff, KindOf table and stock fog decision sites");
 }
 
 int main(int argc,char **argv) {

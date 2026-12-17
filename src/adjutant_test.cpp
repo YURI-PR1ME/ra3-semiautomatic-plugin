@@ -1,10 +1,10 @@
-// RA3 AI 副官 · 2.3（原版 1.12 / 日冕 3.259 自动识别）
+// RA3 AI 副官 · 2.4（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
 //   * ExitFix 1.2 的稳定结构（无每帧钩子、无自动挂载/detach、只通过游戏原生的
 //     开局建队入口创建 AI、控制通道带版本/进程号并保留映射句柄）
 //   * 完整版的游戏内悬浮面板
 //   * AI 难度控制（简单/普通/困难/残酷，来自启动器写入的 nextDifficulty）
 //
-// 仅为单机遭遇战。适用于 Steam 原版 1.12（0x50185C01）。
+// 仅为单机遭遇战。支持 Steam 1.12（0x50185C01）与零售 1.12（0x4A53BB67）。
 
 #include "control.h"
 #include "selection.h"
@@ -14,11 +14,12 @@
 #include <cstring>
 
 // ---------------------------------------------------------------- addresses
-// ra3_1.12.game, timestamp 0x50185C01 only. Prologue bytes are verified below.
-static const uintptr_t A_CREATE_AI   = 0x008828C0;
-static const uintptr_t G_PLAYERLIST  = 0x00CEDE2C;
+// One of the two 1.12 executable builds is selected at compile time; the PE
+// timestamp and all code addresses come from build_profile.h.
+static const uintptr_t A_CREATE_AI   = ra3build::createAI;
+static const uintptr_t G_PLAYERLIST  = ra3build::players;
 // Only observe the original match setup. Never repeat or patch its reset.
-static const uintptr_t A_TEAM_SETUP  = 0x008931C0;
+static const uintptr_t A_TEAM_SETUP  = ra3build::teamSetup;
 static const unsigned char TEAM_SETUP_PROLOGUE[8] = {
     0x83, 0xEC, 0x0C, 0x53, 0x55, 0x56, 0x8B, 0xD9};
 
@@ -297,7 +298,7 @@ static void DrawPanel(HDC dc) {
     auto oldFont=SelectObject(dc,font);
     wchar_t line[256]{};
     using commandbar::paintText;
-    swprintf(line,256,L"%ls  /  副官 2.3     %ls%ls",g_corona?L"日冕":L"RA3",
+    swprintf(line,256,L"%ls  /  副官 2.4     %ls%ls",g_corona?L"日冕":ra3build::label,
              StateName(g_ctrl?g_ctrl->state:SETUP_NONE),
              g_ctrl && g_ctrl->aiPaused ? L"   ·   已暂停":L"");
     paintText(dc,12,8,line,RGB(136,206,255));
@@ -589,12 +590,13 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         OpenLog(hModule);
         Log("");
         Log("================================================");
-        Log("RA3 Adjutant v2.3 (auto-detect stock / Corona 3.259) loaded  (build %s %s)",
-            __DATE__, __TIME__);
+        Log("RA3 Adjutant v2.4 (%s) loaded  (build %s %s)",
+            ra3build::tag, __DATE__, __TIME__);
         Log("  control via adjutant_launcher.exe (shared memory)");
         Log("================================================");
         OpenCtrlBlock();
         if (g_ctrl) {
+            InterlockedExchange(&g_ctrl->build, ra3build::retail ? BUILD_RETAIL : BUILD_STEAM);
             const auto edition=corona::detect(GetCommandLineW());
             if (edition==corona::Edition::Unsupported) {
                 Log("compat: phase=menu env=unsupported reason=mod");

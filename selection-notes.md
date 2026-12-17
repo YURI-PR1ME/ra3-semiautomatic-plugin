@@ -1,5 +1,18 @@
 # 选择与控制权移交笔记
 
+## 2.4 双 1.12 构建
+
+2.4 同时支持两份官方 1.12 可执行文件，二者的 FileVersion 都是 `1.12.3444.25830`，但代码和数据地址不同：
+
+| 构建 | TimeDateStamp | 文件 | 通道/启动器选择 |
+| --- | --- | --- | --- |
+| Steam 1.12 | `0x50185C01` | `adjutant.dll` | 按游戏进程 PE 时间戳自动选择 |
+| 零售 1.12 | `0x4A53BB67` | `adjutant_retail.dll` | 按游戏进程 PE 时间戳自动选择 |
+
+同一份源码按 `RA3_BUILD_RETAIL` 分别编译，完整地址表在 [src/build_profile.h](src/build_profile.h)。两份游戏的主要函数体一致，只是链接地址不同；例如 Steam 到零售的对应关系为：dispatch `0x533CF0 → 0x4F23E0`、playerFill `0x876DE0 → 0x838C40`、resolve `0x873360 → 0x8351F0`、addObject `0x85F950 → 0x8217C0`、release `0x416A00 → 0x416830`、makeAiOrder `0x8BE470 → 0x880E90`、addPoint `0x641EA0 → 0x603060`、addId/addInt `0x63F140/0x63F0C0 → 0x6002C0/0x600240`、队伍入口 `0x8769C0 → 0x838820`、AI 创建 `0x8828C0 → 0x844850`、队伍设置 `0x8931C0 → 0x855240`。数据地址对应为：选组全局 `0xCE08DC → 0xCDB73C`、玩家列表 `0xCEDE2C → 0xCE8C9C`、玩家队列/AI 队列 `0xCE814C/0xCE8150 → 0xCE2FBC/0xCE2FC0`、GameLogic `0xCDDE84 → 0xCD8CE4`、消息分支表 `0x537564 → 0x4F5C54`、KindOf 表 `0xBDF9E0 → 0xBDF9E8`、对象 vtable `0xC54BB0 → 0xC4DB60`。选择校验点由 `0x58311C → 0x541AFC`。
+
+两份构建共用启动器。启动器读取游戏进程的 PE 时间戳选择 DLL，DLL 内再按命令行区分原版与日冕 3.259。离线测试在两种配置下各跑一遍；零售 1.12 的地址已被测试逐项核对。零售 + 日冕的实机兼容性尚未单独验证。
+
 ## 2.0 战术指挥
 
 原版合作指挥官的指令经盟友列表寻找另一名玩家。副官与本地玩家共用 Player，所以 2.0 在现有悬浮面板中实现独立任务。没有改写盟友编号、玩家选择、可见性或生产授权。

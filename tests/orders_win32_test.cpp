@@ -34,10 +34,10 @@ static handoff::Delegated delegated{};
 static handoff::Chord chord{};
 static bool chordOrder(U kind) { return chord.consume(kind,120,false,false,false,false); }
 static bool readGame(U a,void *out,size_t n) {
-    if (a==0xce8150 && n==4) { *static_cast<U*>(out)=2; return true; }
-    if (a==0xce814c && n==4) { *static_cast<U*>(out)=1; return true; }
+    if (a==ra3build::aiQueue && n==4) { *static_cast<U*>(out)=2; return true; }
+    if (a==ra3build::humanQueue && n==4) { *static_cast<U*>(out)=1; return true; }
     if (a==sel::players && n==4) { *static_cast<U*>(out)=U(playerList); return true; }
-    if (a==0xcdde84 && n==4) { *static_cast<U*>(out)=U(game); return true; }
+    if (a==ra3build::gameLogic && n==4) { *static_cast<U*>(out)=U(game); return true; }
     if (a==sel::global) return false;
     return SafeRead((void*)a,out,n);
 }
