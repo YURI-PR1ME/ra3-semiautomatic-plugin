@@ -20,7 +20,7 @@ try {
     $env:TMP = $env:TEMP = $env:TMPDIR = $work
     $env:Path = "$CompilerDir;$env:Path"
     $flags = @("-m32", "-std=gnu++17", "-O1", "-static")
-    $tests = @("selection_test", "handoff_test", "delegation_test", "orders_test", "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test", "panel_routing_test")
+    $tests = @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test", "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test", "panel_routing_test")
     foreach ($case in $tests) {
         $test = Join-Path $work "$case.exe"
         & $gxx @flags (Join-Path $root "tests\$case.cpp") -o $test -lgdi32 -luser32

@@ -56,7 +56,8 @@ static void execute(Action action,const Box &sample) {
         Log("handoff: native signature changed, disabled");
         endMatch(L"版本校验失败，移交已停用"); return;
     }
-    auto result=limited() ? delegated.apply(readGame,match,sample,action,moveUnit)
+    auto result=limited() ? delegated.apply(readGame,match,sample,action,moveUnit,
+                                            g_ctrl->issue!=corona::Production)
                           : control.apply(readGame,match,sample,action,moveUnit);
     Log("handoff: %s selected=%u changed=%u skipped=%u failed=%u tracked=%u invalid=%u",
         action==Action::Give?"give":"take",sample.count,result.changed,
@@ -223,7 +224,8 @@ static void arm(U player,U ai,U manager,U round) {
 // Refresh even if the selected drawable has not changed since the hotkey.
 // Only inspect a single locally owned producer and the current match's list.
 static bool describeProducer(const sel::Snapshot &s,wchar_t *line,size_t cap) {
-    if (!g_ctrl || g_ctrl->state!=SETUP_READY || !s.local || s.count!=1) return false;
+    if (!g_ctrl || g_ctrl->state!=SETUP_READY || g_ctrl->issue==corona::Production ||
+        !s.local || s.count!=1) return false;
     const auto &x=s.rows[0];
     if (!x.marked || x.owner!=s.local || x.vtable!=objectVt || x.back!=x.drawable) return false;
     const Role kind=roleOf(readGame,x.object);

@@ -110,6 +110,16 @@ int main(int argc,char **argv) {
     auto permits=[&](sel::Item x,bool build=false) {
         return list.permitsProduction(read,player,x.id,build);
     };
+    // If only the production interface changed, a mixed box may delegate
+    // mobile units but must not grant the factory or the construction yard.
+    auto mobile=make(20,1<<10);
+    choose({first,mobile,yard});
+    assert(selected(read,player,box)==sel::ready);
+    r=list.apply(read,match,box,Action::Give,transfer,false);
+    assert(r.changed==1 && r.skipped==2 && !list.buildings());
+    assert(list.permits(read,player,{mobile.id,mobile.object}) && !permits(first) && !permits(yard,true));
+    list.clear();
+    puts("PASS: Corona unit-only fallback grants no building in a mixed selection");
     choose({first,first,inert,yard});
     r=run(Action::Give);
     assert(r.changed==2 && r.skipped==2 && list.buildings()==2 && w.calls==1);

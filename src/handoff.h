@@ -154,7 +154,7 @@ struct List {
 // Steam 1.12 ThingTemplate::KindOf. Recheck when dispatching, e.g. after
 // deployment into a structure. Ignore unknown types and incomplete reads.
 template<class Read>
-Role roleOf(Read read,U object) {
+Role roleOf(Read read,U object,bool buildings=true) {
     U type=0,bits=0,high=0;
     if (!sel::valid(object) || !word(read,object+4,type) || !sel::valid(type) ||
         !word(read,type+0xc0,bits)) return Role::Unknown;
@@ -162,6 +162,7 @@ Role roleOf(Read read,U object) {
     constexpr U infantry=1u<<10,aircraft=1u<<14,vehicle=1u<<(204-192);
     constexpr U yard=1u<<(207-192);
     if (bits&structure) {
+        if (!buildings) return Role::Unknown;
         // Mirror the production lookup's two prerequisites (0x755EB0).
         // Structures without a production interface get no permissions.
         U modules=0,queues=0;
@@ -201,7 +202,7 @@ struct Delegated : List {
         }
     }
     template<class Read,class Invoke>
-    Result apply(Read read,const Match &m,const Box &s,Action action,Invoke invoke) {
+    Result apply(Read read,const Match &m,const Box &s,Action action,Invoke invoke,bool buildings=true) {
         Result result{};
         if (action==Action::None || s.invalid || s.count>sel::limit || s.local!=m.player ||
             !current(read,m)) {
@@ -219,7 +220,7 @@ struct Delegated : List {
                 else ++result.skipped;
                 continue;
             }
-            ref.role=roleOf(read,x.object);
+            ref.role=roleOf(read,x.object,buildings);
             if (count>=sel::limit || find(ref.id) || ref.role==Role::Unknown ||
                 !eligible(read,x,m.player,before,ref.role==Role::Unit)) {
                 ++result.skipped; continue;

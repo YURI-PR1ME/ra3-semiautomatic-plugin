@@ -1,4 +1,4 @@
-// RA3 AI 副官 v2.0 启动器 · 副官战术指挥
+// RA3 AI 副官 v2.3 启动器 · 原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 // ---------------------------------------------------------------- simple log
 static void LogLine(const char* fmt, ...) {
@@ -107,39 +108,102 @@ static HWND g_combo = nullptr;
 static DWORD g_pid = 0;
 static bool g_dllLoaded = false;
 static CtrlBlock g_last = {};
+static bool g_multipleGames = false;
+
+#ifndef PROCESS_QUERY_LIMITED_INFORMATION
+#define PROCESS_QUERY_LIMITED_INFORMATION 0x1000
+#endif
+
+// ProcessCommandLineInformation (class 60) returns UNICODE_STRING followed by
+// the text in the caller's buffer. Reading is enough to tell the stock game
+// (no -modConfig) from the tested Corona client launch.
+struct ProcessCommandLine {
+    USHORT length, maximum;
+    PWSTR buffer;
+};
+typedef LONG (NTAPI *NtQueryInformationProcessFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+
+static bool ReadGameCommandLine(DWORD pid, std::wstring& out) {
+    out.clear();
+    if (!pid) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    bool ok = false;
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    auto query = ntdll ? reinterpret_cast<NtQueryInformationProcessFn>(
+        reinterpret_cast<void*>(GetProcAddress(ntdll, "NtQueryInformationProcess"))) : nullptr;
+    if (query) {
+        ULONG needed = 0;
+        query(process, 60, nullptr, 0, &needed);
+        if (needed >= sizeof(ProcessCommandLine) && needed <= 32768) {
+            std::vector<unsigned char> buffer(needed + sizeof(wchar_t));
+            ULONG written = 0;
+            const LONG status = query(process, 60, buffer.data(), (ULONG)buffer.size(), &written);
+            if (status >= 0) {
+                const ProcessCommandLine* text =
+                    reinterpret_cast<const ProcessCommandLine*>(buffer.data());
+                const unsigned char* begin = reinterpret_cast<const unsigned char*>(text->buffer);
+                const unsigned char* end = buffer.data() + buffer.size();
+                if (text->length && (text->length & 1) == 0 &&
+                    begin >= buffer.data() + sizeof(ProcessCommandLine) &&
+                    begin + text->length <= end) {
+                    out.assign(text->buffer, text->length / sizeof(wchar_t));
+                    ok = !out.empty();
+                }
+            }
+        }
+    }
+    CloseHandle(process);
+    return ok;
+}
+
+// -1 unreadable, 0 stock, 1 tested Corona, 2 unsupported configuration.
+static LONG DetectGameEdition(DWORD pid) {
+    static DWORD cachedPid = 0;
+    static LONG cached = -1;
+    static bool known = false;
+    if (!pid) return -1;
+    if (!known || cachedPid != pid) {
+        cachedPid = pid;
+        cached = -1;
+        known = true;
+        std::wstring line;
+        if (ReadGameCommandLine(pid, line)) {
+            const auto edition = corona::detect(line.c_str());
+            cached = edition == corona::Edition::Stock ? 0 :
+                     edition == corona::Edition::Corona ? 1 : 2;
+            LogLine("detect: pid=%lu edition=%ld", (unsigned long)pid, cached);
+        } else {
+            LogLine("detect: pid=%lu command line unreadable", (unsigned long)pid);
+        }
+    }
+    return cached;
+}
 
 // ------------------------------------------------------------------ helpers
 struct FindWinCtx { DWORD pid; HWND hwnd; };
 
 static BOOL CALLBACK FindGameWindowCb(HWND h, LPARAM lp) {
+    const FindWinCtx* ctx = reinterpret_cast<const FindWinCtx*>(lp);
     if (!IsWindowVisible(h)) return TRUE;
-    wchar_t title[256] = {0};
-    GetWindowTextW(h, title, 256);
-    if (wcsstr(title, L"Red Alert 3") || wcsstr(title, L"Command & Conquer")) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(h, &pid);
-        if (pid) {
-            ((FindWinCtx*)lp)->pid = pid;
-            ((FindWinCtx*)lp)->hwnd = h;
-            return FALSE;
-        }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid == ctx->pid && GetWindowTextLengthW(h) > 0) {
+        reinterpret_cast<FindWinCtx*>(lp)->hwnd = h;
+        return FALSE;
     }
     return TRUE;
 }
 
-static DWORD FindGamePidByWindow() {
-    FindWinCtx ctx = {0};
-    EnumWindows(FindGameWindowCb, (LPARAM)&ctx);
-    return ctx.pid;
-}
-
-static HWND FindGameWindow() {
-    FindWinCtx ctx = {0};
+static HWND FindGameWindow(DWORD pid) {
+    FindWinCtx ctx = {pid, nullptr};
     EnumWindows(FindGameWindowCb, (LPARAM)&ctx);
     return ctx.hwnd;
 }
 
 static DWORD FindGamePid() {
+    g_multipleGames = false;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap != INVALID_HANDLE_VALUE) {
         PROCESSENTRY32W pe;
@@ -148,15 +212,19 @@ static DWORD FindGamePid() {
         if (Process32FirstW(snap, &pe)) {
             do {
                 if (_wcsicmp(pe.szExeFile, kProcName) == 0) {
+                    if (pid) {
+                        pid = 0;
+                        g_multipleGames = true;
+                        break;
+                    }
                     pid = pe.th32ProcessID;
-                    break;
                 }
             } while (Process32NextW(snap, &pe));
         }
         CloseHandle(snap);
         if (pid) return pid;
     }
-    return FindGamePidByWindow();
+    return 0;
 }
 
 static bool IsDllLoaded(DWORD pid) {
@@ -200,9 +268,9 @@ static bool StatusFromGame(DWORD pid) {
 // Fallback injection when OpenProcess is denied: SetWindowsHookEx with a
 // WH_GETMESSAGE hook on the game's GUI thread makes Windows load this DLL
 // into the game (no OpenProcess / WriteProcessMemory needed).
-static bool InjectByHook(const std::string& dllPath) {
-    HWND hwnd = FindGameWindow();
-    if (!hwnd) { LogLine("hook: no game window"); return false; }
+static bool InjectByHook(DWORD pid, const std::string& dllPath) {
+    HWND hwnd = FindGameWindow(pid);
+    if (!hwnd) { LogLine("hook: no game window pid=%lu", (unsigned long)pid); return false; }
     DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
     if (!tid) { LogLine("hook: no thread id"); return false; }
     HMODULE hm = LoadLibraryA(dllPath.c_str());
@@ -231,7 +299,7 @@ static bool InjectByHook(const std::string& dllPath) {
     LogLine("hook: injected via WH_GETMESSAGE tid=%lu", (unsigned long)tid);
     for (int i = 0; i < 25; ++i) {
         Sleep(100);
-        if (StatusFromGame(g_pid)) return true;
+        if (StatusFromGame(pid)) return true;
     }
     return false;
 }
@@ -264,7 +332,7 @@ static bool InjectDll(bool quiet) {
     if (!hProc) {
         DWORD e = GetLastError();
         LogLine("inject: OpenProcess failed err=%lu", (unsigned long)e);
-        if (InjectByHook(path)) {
+        if (InjectByHook(pid, path)) {
             g_dllLoaded = true;
             LogLine("control: connected, pid=%lu", pid);
             return true;
@@ -327,6 +395,7 @@ static void RefreshUi() {
     const bool module = g_pid && err == ERROR_FILE_NOT_FOUND && IsDllLoaded(g_pid);
     const Link link = GetLink(g_pid, err, g_last, module);
     const bool ready = link == Link::Ready;
+    const LONG localEdition = (!ready && g_pid) ? DetectGameEdition(g_pid) : -1;
     static int previous = -1;
     static DWORD previousPid = 0, previousError = 0;
     static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1;
@@ -348,12 +417,14 @@ static void RefreshUi() {
     if (ready) {
         switch (g_last.state) {
             case SETUP_STARTED: result = L"正在创建副官"; break;
-            case SETUP_READY: result = L"副官已创建"; break;
+            case SETUP_READY: result = g_last.issue==corona::Production ?
+                L"仅托管指定单位，建筑手控" : L"副官已创建"; break;
             case SETUP_DISABLED: result = L"已按设置跳过副官"; break;
             case SETUP_UNAVAILABLE: result = L"本地玩家尚未就绪"; break;
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
             case SETUP_FAILED: result = L"副官未完整创建"; break;
-            case SETUP_ISOLATION_FAILED: result = L"指挥隔离校验失败，本局停用"; break;
+            case SETUP_ISOLATION_FAILED: result = g_last.env==ENV_CORONA ?
+                corona::message(g_last.issue) : L"指挥隔离校验失败，本局停用"; break;
         }
     }
     wchar_t buf[640] = {};
@@ -362,9 +433,12 @@ static void RefreshUi() {
         case Link::Ready: {
             int n = 0;
             n += swprintf(buf + n, 640 - n,
-                         L"已连接  ·  开局回调已就绪\r\n%ls%ls",
+                         L"已连接  ·  %ls  ·  开局回调已就绪\r\n%ls%ls",
+                         EnvName(g_last.env),
                          g_last.tick ? L"最近一次开局    " : L"",
-                         g_last.tick ? result : L"等待开局，请开始一局单机遭遇战。");
+                         g_last.tick ? result :
+                         g_last.issue ? corona::message(g_last.issue) :
+                         L"等待开局，请开始一局单机遭遇战。");
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
                               g_last.queue ? L"非空" : L"空");
@@ -380,8 +454,19 @@ static void RefreshUi() {
                               g_last.aiPaused ? L"已暂停（可恢复）" : L"运行中");
             break;
         }
-        case Link::NoGame: text = L"等待游戏启动。"; break;
-        case Link::NotLoaded: text = L"已找到游戏。进入主菜单后点击「加载副官」。"; break;
+        case Link::NoGame: text = g_multipleGames ?
+            L"检测到多份游戏进程。请只保留一份游戏，再加载副官。" :
+            L"等待游戏启动。"; break;
+        case Link::NotLoaded:
+            if (localEdition == 0)
+                text = L"已找到原版 1.12。进入主菜单后会自动加载；也可点击「加载副官」。";
+            else if (localEdition == 1)
+                text = L"已找到日冕 3.259。进入主菜单后点击「加载副官」。";
+            else if (localEdition == 2)
+                text = L"已找到游戏，但启动参数未通过环境识别。点击「加载副官」查看游戏端结果。";
+            else
+                text = L"已找到游戏。进入主菜单后点击「加载副官」。";
+            break;
         case Link::Missing: text = L"DLL 已加载，但状态通道尚未建立。\r\n若持续如此，请完全退出游戏后重开，并使用同一套文件。"; break;
         case Link::Denied: text = L"系统拒绝访问副官的状态通道（错误 5）。"; break;
         case Link::Invalid: text = L"副官状态数据无效，正在等待初始化。"; break;
@@ -394,7 +479,12 @@ static void RefreshUi() {
             break;
         case Link::WrongGame: text = L"状态通道属于另一个游戏进程。请检查是否开了两份游戏。"; break;
         case Link::Starting: text = L"已连接，正在等待开局回调就绪。"; break;
-        case Link::SetupFailed: text = L"已连接，但开局回调安装失败。请核对 Steam 原版 1.12。"; break;
+        case Link::SetupFailed:
+            if (g_last.issue)
+                swprintf(buf, 640, L"%ls。本局副官未启用。", corona::message(g_last.issue));
+            else
+                text = L"开局接口未通过版本检查，已停用。请核对原版 1.12 或日冕 3.259。";
+            break;
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
@@ -416,14 +506,20 @@ static void RefreshUi() {
             SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
     }
 
-    // Auto-inject as soon as the game process shows up (once per pid).
+    // Preserve each tested injection timing: the stock game auto-loads as in
+    // 2.1; the Corona client launch waits for the main-menu button as in 2.2.
     static DWORD autoTriedPid = 0;
     if (!g_pid) {
         autoTriedPid = 0;
     } else if (link == Link::NotLoaded && autoTriedPid != g_pid) {
         autoTriedPid = g_pid;
-        LogLine("auto: game pid=%lu appeared -> injecting", (unsigned long)g_pid);
-        InjectDll(true);
+        if (localEdition == 0) {
+            LogLine("auto: stock game pid=%lu -> injecting", (unsigned long)g_pid);
+            InjectDll(true);
+        } else {
+            LogLine("auto: game pid=%lu edition=%ld -> manual load required",
+                    (unsigned long)g_pid, localEdition);
+        }
     }
 }
 
@@ -488,7 +584,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     wc.lpszClassName = L"Ra3AdjutantLauncher";
     RegisterClassExW(&wc);
 
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"RA3 AI 副官 v2.0 · 战术指挥",
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"RA3 AI 副官 2.3 · 自动识别原版 / 日冕",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);

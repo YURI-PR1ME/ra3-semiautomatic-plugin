@@ -68,6 +68,7 @@ struct Object {
 static Object a,b,c,foreign;
 static U player[0x1300/4]{}, enemy[0x1300/4]{};
 static Object *human=nullptr;
+static Object *secondHuman=nullptr;
 static U nativeReads=0,dispatched=0,released=0,resolves=0;
 static Ids result{};
 static U resolved[5];
@@ -84,7 +85,10 @@ static void __attribute__((thiscall)) add(void *raw,void *unit) {
 static void __attribute__((thiscall)) original(void *p,void *g) {
     ++nativeReads;
     if (p==enemy) add(g,&foreign);
-    else if (human) add(g,human);
+    else if (human) {
+        add(g,human);
+        if (secondHuman) add(g,secondHuman);
+    }
 }
 static void __attribute__((thiscall)) objects(void *raw,void *dst,U cached) {
     assert(!cached);
@@ -244,17 +248,49 @@ static void missions() {
     reset(); assert(!taskView && !taskClick && !task.observed.count && !task.mission.squad.count);
     puts("PASS: mission queue, player A as pointer, B squad, AI C, one-shot target, guard, strike, attack-move, release, expiry, ungrant, pause, stale click and full-mode exclusion");
 }
+// Reproduce the 3.259 skirmish sample with a two-unit human selection.
+// Selecting the pair and reserving it with Z+A are separate operations.
+static void coronaSelection() {
+    a.id()=834; b.id()=835; c.id()=832;
+    human=&b; secondHuman=&a;
+    Message movement;
+    movement.h.kind=0x214;
+    auto playerMove=[&] {
+        send(movement,false);
+        assert(result.size==2 && result.contains(834) && result.contains(835));
+    };
+    for (U id:{832,830,830,830,830,832,828,828,828,828,828,828,828,828,832}) {
+        c.id()=id;
+        select(id);
+        order(true,0x214,id);
+        playerMove();
+    }
+    select(a.id()); order(true,0x214,a.id());
+    auto &manual=hotkeys::control;
+    manual.tracked[manual.count++]={a.id(),U(&a)};
+    manual.tracked[manual.count++]={b.id(),U(&b)};
+    select(b.id(),false); select(c.id(),false);
+    order(true,0x214,c.id());
+    playerMove();
+    manual.clear();
+    secondHuman=nullptr;
+    puts("PASS: Corona 3.259 pair survives interleaved AI orders, Z+A protects both recipients");
+}
 static void test() {
     native={process,original,objects,add,dispose};
     localPlayer=U(player);
     player[groupOffset/4]=0x12345678;
     auto *lock=reinterpret_cast<CRITICAL_SECTION*>(localPlayer+teamLock);
     InitializeCriticalSection(lock);
-    a.id()=101; b.id()=102; c.id()=103; foreign.id()=104;
+    foreign.id()=104;
     a.owner()=b.owner()=c.owner()=localPlayer; foreign.owner()=U(enemy);
     ctrl.state=SETUP_READY;
     ctrl.tick=1;
     reset(); begin(localPlayer,2,1);
+    coronaSelection();
+    nativeReads=0;
+    reset(); begin(localPlayer,2,1);
+    a.id()=101; b.id()=102; c.id()=103;
     human=&a;
     hotkeys::control.count=2;
     hotkeys::control.tracked[0]={a.id(),U(&a)};
@@ -379,6 +415,15 @@ static void test() {
     };
     const auto unit=makeOrder(queueUnit,a.id()),build=makeOrder(queueStructure,c.id()),
                place=makeOrder(placeStructure,c.id());
+    // Simulate incompatible production, even with valid producer records.
+    // Only this player's local AI must be prevented from issuing the orders.
+    ctrl.issue=corona::Production;
+    expect(unit,false); expect(build,false); expect(place,false);
+    expect(unit,true,false); expect(build,true,false); expect(place,true,false);
+    expect(makeOrder(cancelUnit,a.id()),false); expect(makeOrder(sell,c.id()),false);
+    Message guest=unit; guest.h.index=3; expect(guest,true);
+    ctrl.issue=corona::Ok;
+    puts("PASS: Corona unit-only fallback denies local AI production but preserves player and opponent");
     LONG sent=productionSent;
     expect(unit,true); expect(build,true); expect(place,true);
     assert(productionSent==sent+3 && !local.ai.ids.size);

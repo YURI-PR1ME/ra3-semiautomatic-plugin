@@ -108,6 +108,10 @@ static bool reserved(const Header &h) {
 // Production permissions grant only the addressed queue, never the player's
 // selection, orders to the resulting units, cancellation, sales or upgrades.
 static bool allowProduction(const Header &h) {
+    if (g_ctrl->issue==corona::Production) {
+        InterlockedIncrement(&productionDenied);
+        return false;
+    }
     Production request{};
     const bool decoded=productionArgs(h,hotkeys::readGame,request);
     const bool limited=g_ctrl->curMode==MODE_SELECTED;

@@ -1,8 +1,9 @@
-﻿#pragma once
+#pragma once
 #include <windows.h>
 #include <cstring>
+#include "corona.h"
 
-// RA3 AI 副官 v2.0（副官战术指挥）
+// RA3 AI 副官 v2.3（原版 / 日冕自动识别）
 //
 // The test uses its own name and never touches the game's channel.
 #ifdef EXIT_TEST
@@ -14,10 +15,13 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-    STATUS_VERSION = 20,
+    STATUS_VERSION = 23,
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
 };
+
+// Runtime environment detected by the DLL from the game's command line.
+enum : LONG { ENV_UNKNOWN = 0, ENV_STOCK = 1, ENV_CORONA = 2 };
 
 // Difficulty values match Player::createAI's difficulty switch:
 //   0=EASY("EASY") 1=MEDIUM("MEDM") 2=HARD("HARD") 3=BRUTAL("BRUT")
@@ -36,7 +40,7 @@ enum : LONG {
 };
 
 struct CtrlBlock {
-    volatile LONG magic, cmd, ack;          // +0x00 .. +0x08
+    volatile LONG magic, cmd, issue;        // +0x00 .. +0x08
     volatile LONG state, queue;             // +0x0C setup state, +0x10 queue non-empty
     volatile LONG player, ai, mgr;          // +0x14 .. +0x1C
     volatile LONG tick;                     // +0x20 setup sequence counter
@@ -44,9 +48,9 @@ struct CtrlBlock {
     volatile LONG nextDifficulty;           // +0x28 next-match difficulty 0..3
     volatile LONG curDifficulty;            // +0x2C difficulty used by the last setup
     volatile LONG version, process, installed, aiPaused;  // +0x30 .. +0x3C
-    volatile LONG nextMode, curMode;                     // +0x40 .. +0x44
+    volatile LONG nextMode, curMode, env;                // +0x40 .. +0x48
 };
-static_assert(sizeof(CtrlBlock) == 72, "incompatible controller layout");
+static_assert(sizeof(CtrlBlock) == 76, "incompatible controller layout");
 
 static inline bool SetMode(CtrlBlock* block,DWORD pid,LONG mode) {
     if (!block || block->magic!=CTRL_MAGIC || block->version!=STATUS_VERSION ||
@@ -153,5 +157,13 @@ static inline const wchar_t* DifficultyName(LONG d) {
         case DIFF_HARD:   return L"困难";
         case DIFF_BRUTAL: return L"残酷";
         default:          return L"?";
+    }
+}
+
+static inline const wchar_t* EnvName(LONG env) {
+    switch (env) {
+        case ENV_STOCK:  return L"原版 1.12";
+        case ENV_CORONA: return L"日冕 3.259";
+        default:         return L"未确认环境";
     }
 }

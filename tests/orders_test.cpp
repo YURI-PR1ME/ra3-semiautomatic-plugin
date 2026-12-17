@@ -13,8 +13,55 @@ static void checkImage(const char *path) {
         std::memcpy(dest,bytes.data()+addr-sel::base,size);
         return true;
     };
+    using corona::Provider;
+    const auto provider=[](U) { return Provider::Enhancer; };
+    orders::coronaMode=false;
+    assert(orders::stockSupported(read));
     assert(orders::supported(read));
     assert(tacticalBuild(read));
+    struct Sample { U address; corona::Reason reason; };
+    const Sample samples[]={
+        {0x539f1d,corona::HumanQueue},{aiDispatchCall,corona::AiQueue},
+        {dispatch,corona::Dispatch},{fillCall,corona::Recipients},
+        {playerFill+2,corona::PlayerGroup},{0x87cc5f,corona::TeamData},
+        {0x8c0856,corona::AiSelection},{0x879d38,corona::TeamSelect},
+        {resolve,corona::Resolve},{addObject,corona::AddGroup},
+        {0x537564+4*(0x214-0x1f8),corona::Commands}
+    };
+    for (const auto &sample:samples) {
+        auto &byte=bytes[sample.address-sel::base];
+        byte^=1;
+        assert(checkIsolation(read,dispatch,playerFill,provider)==sample.reason &&
+               !orders::supported(read));
+        byte^=1;
+    }
+    assert(checkIsolation(read,dispatch,playerFill,provider)==corona::Ok);
+    puts("PASS: independent Corona failure reasons for 11 isolation checks");
+    // A supported Corona entry must leave the downstream queue, message,
+    // group and return contracts intact. No running game is involved.
+    auto &entry=bytes[dispatch-sel::base];
+    const auto original=entry;
+    entry=char(0xe9);
+    orders::coronaMode=true;
+    assert(checkIsolation(read,dispatch,playerFill,provider)==corona::Ok);
+    assert(orders::supported(read,dispatch,playerFill,provider));
+    // The stock path must never accept a hooked dispatcher.
+    orders::coronaMode=false;
+    assert(!orders::supported(read));
+    orders::coronaMode=true;
+    assert(checkIsolation(read,dispatch,playerFill,[](U){return Provider::Unknown;})==corona::Dispatch);
+    for (const Sample sample : {Sample{0x533cf9u,corona::DispatchArgs},
+                                Sample{0x53755eu,corona::DispatchReturn},
+                                Sample{fillCall,corona::Recipients},
+                                Sample{aiDispatchCall,corona::AiQueue}}) {
+        bytes[sample.address-sel::base]^=1;
+        assert(checkIsolation(read,dispatch,playerFill,provider)==sample.reason);
+        bytes[sample.address-sel::base]^=1;
+    }
+    entry=original;
+    orders::coronaMode=false;
+    assert(orders::supported(read));
+    puts("PASS: Corona provider, foreign provider rejection, arguments, return, group and AI queue; stock mode rejects the hook");
     for (U address:{makeAiOrder,addPoint,addInt,addId,0x8be4a6u,0x8de0deu,
                     0x5353f7u,0x53502fu,0x535c07u,0x9034ceu}) {
         bytes[address-sel::base]^=1;
@@ -27,6 +74,7 @@ static void checkImage(const char *path) {
                     0x755eb6u,0x755ebfu,0x536494u,0x907e61u,0x91520eu}) {
         bytes[address-sel::base]^=1;
         assert(!productionBuild(read));
+        assert(orders::supported(read));
         bytes[address-sel::base]^=1;
     }
     puts("PASS: Steam 1.12 production, construction and placement producer IDs and queue checks");
