@@ -220,6 +220,9 @@ static void missions() {
     deliver(attack,b.id());
     click(Command::Assault); send(ground,false); tick();
     deliver(advance,b.id());
+    click(Command::Immediate); send(ground,false); tick();
+    assert(task.mission.phase==Phase::Immediate);
+    deliver(advance,b.id());
     click(Command::Guard); send(ground,false); tick();
     list.clear(); send(posted,true);
     assert(!result.size && task.mission.phase==Phase::Idle);
@@ -246,7 +249,7 @@ static void missions() {
     click(Command::Guard); send(ground,false); tick();
     deliver(guard,b.id());
     reset(); assert(!taskView && !taskClick && !task.observed.count && !task.mission.squad.count);
-    puts("PASS: mission queue, player A as pointer, B squad, AI C, one-shot target, guard, strike, attack-move, release, expiry, ungrant, pause, stale click and full-mode exclusion");
+    puts("PASS: mission queue, player A as pointer, B squad, AI C, one-shot target, guard, strike, immediate attack, attack-move, release, expiry, ungrant, pause, stale click and full-mode exclusion");
 }
 // Reproduce the 3.259 skirmish sample with a two-unit human selection.
 // Selecting the pair and reserving it with Z+A are separate operations.

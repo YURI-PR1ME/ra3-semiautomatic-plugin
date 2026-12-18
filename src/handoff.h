@@ -324,4 +324,56 @@ struct Control : List {
         return result;
     }
 };
+
+// A newly produced unit inherits the control side of its production building.
+// Selected mode: a delegated building adds the unit to the AI list.
+// Full mode: a reserved/player-held building adds the unit to the control
+// list. The native team change is deferred to the game-thread timer.
+struct Born {
+    bool assigned=false;
+    bool needTransfer=false;
+    bool toAI=false;
+    U team=0;
+    U producer=0;
+    Ref unit{};
+};
+template<class Read>
+Born inheritProduction(Read read,const Match &m,bool limited,
+                       U producerObject,U unitObject,
+                       Delegated &delegated,Control &control) {
+    Born result{};
+    if (!current(read,m) || !sel::valid(producerObject) || !sel::valid(unitObject))
+        return result;
+    U producerId=0,unitId=0;
+    if (!word(read,producerObject+0xdc,producerId) || !producerId ||
+        !word(read,unitObject+0xdc,unitId) || !unitId || unitId==producerId)
+        return result;
+    List &active=limited ? static_cast<List&>(delegated) : static_cast<List&>(control);
+    const Ref *producer=active.find(producerId);
+    if (!producer || producer->object!=producerObject ||
+        producer->role==Role::Unit || producer->role==Role::Unknown) return result;
+    const Role producerRole=roleOf(read,producerObject);
+    if (producerRole==Role::Unit || producerRole==Role::Unknown ||
+        producerRole!=producer->role) return result;
+    if (limited) {
+        if (!delegated.alive(read,m.player,*producer)) return result;
+    } else if (!control.manualProducer(read,m.player,producerId)) {
+        return result;
+    }
+    Ref unit{unitId,unitObject,Role::Unit};
+    if (roleOf(read,unitObject)!=Role::Unit) return result;
+    if (delegated.find(unitId) || control.find(unitId)) return result;
+    Teams sides{};
+    U team=0;
+    if (!teams(read,m,sides) || !objectTeam(read,unit,m.player,team)) return result;
+    if (active.count>=sel::limit) return result;
+    active.tracked[active.count++]=unit;
+    result.assigned=true;
+    result.toAI=limited;
+    result.team=team;
+    result.producer=producerId;
+    result.unit=unit;
+    result.needTransfer=limited ? team==sides.manual : team!=sides.manual;
+    return result;
+}
 } // namespace handoff

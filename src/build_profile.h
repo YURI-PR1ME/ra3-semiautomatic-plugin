@@ -85,4 +85,13 @@ constexpr U fogCallTarget = retail ? 0x006FBA90u : 0x00739EA0u;
 constexpr U revisionFunc = retail ? 0x007A8B70u : 0x00742EF0u;
 constexpr U fogDataSlot = retail ? 0x00C5A0ECu : 0x00C61074u;
 constexpr U displayFunc = retail ? 0x007CD840u : 0x0080BB60u;
+
+// Unit-production completion notification inside the production update:
+// call site and its original target (a tiny function taking producer and
+// new unit). The bytes around both sites are identical in the two builds.
+constexpr U bornCall = retail ? 0x007BB3ABu : 0x007F96FBu;
+constexpr U bornTarget = retail ? 0x00771F40u : 0x007B0420u;
+constexpr U bornContext = 0xCD8B5256u; // push esi; push edx; mov ecx, ebp
+constexpr U bornHead0 = 0x0424448Bu;   // mov eax, [esp+4]
+constexpr U bornHead1 = 0x0380808Bu;   // mov eax, [eax+0x380]
 } // namespace ra3build

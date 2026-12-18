@@ -183,6 +183,21 @@ bool stockSupported(Read read,U dispatchTarget=dispatch,U fillTarget=playerFill)
         check(messageTable+4*(0x21a-0x1f8),dispatch+0x179f);
 }
 
+// Production completion notification: the call site must remain the one that
+// passes the producer and the new unit to the notification function. The
+// hook is optional for the core contract and is installed separately.
+template<class Read>
+bool bornSupported(Read read,U target=ra3build::bornTarget) {
+    unsigned char op=0;
+    U rel=0,context=0,head0=0,head1=0;
+    return read(ra3build::bornCall-4,&context,4) && context==ra3build::bornContext &&
+           read(ra3build::bornCall,&op,1) && op==0xe8 &&
+           read(ra3build::bornCall+1,&rel,4) &&
+           U(ra3build::bornCall+5+rel)==target &&
+           read(ra3build::bornTarget,&head0,4) && head0==ra3build::bornHead0 &&
+           read(ra3build::bornTarget+4,&head1,4) && head1==ra3build::bornHead1;
+}
+
 // Set once at DLL load from the game's command line. Tests select a mode
 // explicitly. Stock is the default for the standalone test programs.
 inline bool coronaMode = false;

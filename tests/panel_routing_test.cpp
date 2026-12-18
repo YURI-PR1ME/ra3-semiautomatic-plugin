@@ -34,7 +34,7 @@ static DWORD WINAPI mockGame(LPVOID) {
         };
         check(0,0,false); check(50,15,false); check(15,84,false);
         check(150,141,false); check(280,246,false); check(PANEL_W-1,PANEL_H-1,false);
-        for (int i=0;i<4;++i) {
+        for (int i=0;i<buttonCount;++i) {
             int x=left+i*step;
             check(x+width/2,top+height/2,true);
             check(x,top,false);

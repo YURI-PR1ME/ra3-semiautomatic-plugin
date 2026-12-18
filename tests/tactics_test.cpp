@@ -51,17 +51,29 @@ int main(){
     w.put(c.object+0x418,0x88000); w.put(b.object+0xcc,0x400);
     m.step(read,allow,60000); assert(m.kind()==guard && m.squad.count==1 && !m.send);
     m.click(Command::Free,90); assert(m.kind()==stop && m.send);
+    // Immediate attack skips the rally phase and keeps the same assault hold.
+    Mission quick{};
+    Squad single{};
+    single.remember(a);
+    quick.click(Command::Immediate,70);
+    assert(quick.start(read,single,aim,7000));
+    assert(quick.phase==Phase::Immediate && quick.kind()==advance && quick.send);
+    quick.send=false;
+    quick.step(read,allow,7000+assaultFrames);
+    assert(quick.phase==Phase::Idle);
     w.put(a.object+0xdc,999); m.step(read,allow,61000);
     assert(m.phase==Phase::Idle && !m.squad.count);
     constexpr U args=0x97000;
     orders::Header h{1,move,2,1,1,args};
     w.put(args,7); scalar(args+4,56);scalar(args+8,102);scalar(args+12,20);
     assert(decode(read,h,Command::Guard,aim) && aim.point.x==56);
+    assert(decode(read,h,Command::Immediate,aim) && aim.point.x==56);
     scalar(args+4,std::numeric_limits<float>::infinity());
     assert(!decode(read,h,Command::Guard,aim));
     h.kind=attack; w.put(args,4); w.put(args+4,65);
     assert(decode(read,h,Command::Strike,aim) && aim.id==65);
     assert(!decode(read,h,Command::Guard,aim));
+    assert(!decode(read,h,Command::Immediate,aim));
     w.put(args,5); assert(!decode(read,h,Command::Strike,aim));
-    puts("PASS: tactical eligibility, rally threshold and timeout, assault, strike, guard, release, focus and malformed targets");
+    puts("PASS: tactical eligibility, rally threshold and timeout, assault, immediate attack, strike, guard, release, focus and malformed targets");
 }

@@ -152,4 +152,54 @@ int main(int argc,char **argv) {
     list.prune(read,player); assert(!list.count);
     puts("PASS: producer identity, yard permissions, no unit transfer, missing queue, capture, MCV deployment and destruction");
     puts("PASS: stable selection, mixed ownership, mobile types, structure, handoff, revoke, deployment, ownership change, death and ID reuse");
+
+    // A produced unit inherits the side of the producer building. Selected
+    // mode adds AI-side units to delegated; full mode adds player-held
+    // producer output to control. Other producers and non-unit outputs are
+    // ignored.
+    auto factory=make(31,1<<9,0,automatic);
+    w.put(factory.object+0x310,0x89000); w.put(factory.object+0x3c0,1);
+    auto manualUnit=make(32,1<<10,0,manual);
+    auto autoUnit=make(33,1<<10,0,automatic);
+    auto enemyUnit=make(34,1<<10,0,manual,0x79000);
+    Delegated aiList{};
+    Control playerList{};
+    aiList.tracked[aiList.count++]={factory.id,factory.object,Role::Factory};
+    auto selectedBorn=inheritProduction(read,match,true,factory.object,manualUnit.object,aiList,playerList);
+    assert(selectedBorn.assigned && selectedBorn.toAI && selectedBorn.needTransfer && selectedBorn.unit.id==manualUnit.id);
+    assert(selectedBorn.unit.object==manualUnit.object && selectedBorn.producer==factory.id);
+    assert(aiList.count==2 && aiList.has({manualUnit.id,manualUnit.object}) && !playerList.count);
+    auto autoResult=inheritProduction(read,match,true,factory.object,autoUnit.object,aiList,playerList);
+    assert(autoResult.assigned && autoResult.toAI && !autoResult.needTransfer);
+    assert(aiList.count==3 && aiList.has({autoUnit.id,autoUnit.object}));
+    // The same unit is never added twice.
+    assert(!inheritProduction(read,match,true,factory.object,autoUnit.object,aiList,playerList).assigned);
+    // Selected mode only looks at the delegated list.
+    auto other=make(35,1<<10,0,manual);
+    Delegated emptyAI{};
+    Control emptyPlayer{};
+    assert(!inheritProduction(read,match,true,factory.object,other.object,emptyAI,emptyPlayer).assigned);
+    Control reserved{};
+    reserved.tracked[reserved.count++]={factory.id,factory.object,Role::Factory};
+    assert(!inheritProduction(read,match,true,factory.object,other.object,emptyAI,reserved).assigned);
+    // Full mode uses control and ignores the delegated list.
+    auto playerAuto=make(36,1<<10,0,automatic);
+    auto playerManual=make(37,1<<10,0,manual);
+    auto full=inheritProduction(read,match,false,factory.object,playerAuto.object,aiList,reserved);
+    assert(full.assigned && !full.toAI && full.needTransfer);
+    assert(reserved.count==2 && reserved.has({playerAuto.id,playerAuto.object}));
+    auto already=inheritProduction(read,match,false,factory.object,playerManual.object,aiList,reserved);
+    assert(already.assigned && !already.toAI && !already.needTransfer);
+    // An untracked producer, an enemy-owned unit and a unit-as-producer
+    // do not inherit anything.
+    auto untracked=make(38,1<<9,0,automatic);
+    w.put(untracked.object+0x310,0x89000); w.put(untracked.object+0x3c0,1);
+    auto stranger=make(39,1<<10,0,automatic);
+    assert(!inheritProduction(read,match,true,untracked.object,stranger.object,aiList,reserved).assigned);
+    assert(!inheritProduction(read,match,true,factory.object,enemyUnit.object,aiList,reserved).assigned);
+    assert(!inheritProduction(read,match,false,factory.object,other.object,aiList,emptyPlayer).assigned);
+    Delegated unitAsProducer{};
+    unitAsProducer.tracked[unitAsProducer.count++]={manualUnit.id,manualUnit.object,Role::Unit};
+    assert(!inheritProduction(read,match,true,manualUnit.object,stranger.object,unitAsProducer,reserved).assigned);
+    puts("PASS: production inherits the producer side, duplicate and non-producer cases rejected");
 }

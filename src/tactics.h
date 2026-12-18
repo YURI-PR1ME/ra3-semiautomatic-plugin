@@ -6,8 +6,10 @@
 namespace tactics {
 using sel::U;
 using handoff::Ref;
-enum class Command : U { None, Assault, Strike, Guard, Free };
-enum class Phase : U { Idle, Rally, Assault, Strike, Guard, Release };
+// Immediate is Assault without the rally phase: it submits the native
+// attack-move at once and keeps the same 900-frame hold.
+enum class Command : U { None, Assault, Immediate, Strike, Guard, Free };
+enum class Phase : U { Idle, Rally, Assault, Immediate, Strike, Guard, Release };
 enum class Notice : U { Normal, Empty, Cancelled, Expired, Invalid, Failed, Done };
 constexpr U move=0x214, advance=0x215, attack=0x20d, guard=0x218, stop=0x21a;
 constexpr U inputTimeout=15000, rallyFrames=300, strikeFrames=450, assaultFrames=900;
@@ -37,7 +39,8 @@ bool decode(Read read,const orders::Header &h,Command op,Target &target) {
         target.id=arg.value;
         return true;
     }
-    if ((op!=Command::Assault && op!=Command::Guard) || h.kind==attack || arg.type!=7)
+    if ((op!=Command::Assault && op!=Command::Immediate && op!=Command::Guard) ||
+        h.kind==attack || arg.type!=7)
         return false;
     std::memcpy(&target.point,&arg.value,sizeof(Point));
     return valid(target.point);
@@ -145,6 +148,8 @@ struct Mission {
         if (waiting==Command::Assault) {
             if (!members.rallyAt(read,rally)) { cancel(Notice::Invalid); return false; }
             phase=members.gathered(read,rally)*3>=members.count*2 ? Phase::Assault : Phase::Rally;
+        } else if (waiting==Command::Immediate) {
+            phase=Phase::Immediate;
         } else if (waiting==Command::Strike) phase=Phase::Strike;
         else if (waiting==Command::Guard) phase=Phase::Guard;
         else return false;
@@ -164,12 +169,14 @@ struct Mission {
             phase=Phase::Assault; started=frame; send=true;
         }
         if ((phase==Phase::Strike && frame-started>=strikeFrames) ||
-            (phase==Phase::Assault && frame-started>=assaultFrames)) end(Notice::Done);
+            ((phase==Phase::Assault || phase==Phase::Immediate) &&
+             frame-started>=assaultFrames)) end(Notice::Done);
     }
     U kind() const {
         switch (phase) {
             case Phase::Rally: return move;
             case Phase::Assault: return advance;
+            case Phase::Immediate: return advance;
             case Phase::Strike: return attack;
             case Phase::Guard: return guard;
             case Phase::Release: return stop;

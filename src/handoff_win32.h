@@ -22,6 +22,11 @@ static UINT_PTR timer=0;
 static DWORD thread=0, armedAt=0, lastPulse=0, lastSweep=0;
 static bool received=false;
 static wchar_t status[128]=L"等待本局副官";
+// Units whose control side was inherited at production time, waiting for
+// the next game-thread tick to change their native team.
+struct BornPending { U id=0, object=0, tries=0; bool toAI=false; };
+static BornPending bornPending[sel::limit]{};
+static U bornCount=0, bornLogged=0;
 static bool readGame(U a,void *dst,size_t n) {
     return SafeRead(reinterpret_cast<const void*>(uintptr_t(a)),dst,n);
 }
@@ -32,6 +37,7 @@ static void endMatch(const wchar_t *reason) {
     if (timer && thread==GetCurrentThreadId()) KillTimer(nullptr,timer);
     timer=0; thread=0; match={}; keys={}; keys2={}; chord={};
     delegated.clear(); control.clear(); received=false;
+    bornCount=0; bornLogged=0;
     message(reason);
 }
 static void reset() {
@@ -50,6 +56,77 @@ static void moveUnit(U player,U object,bool give,U id,U before,U target) {
     U actual=0;
     word(readGame,object+0x414,actual);
     Log("handoff: return id=%u actual=%08X",id,actual);
+}
+
+// Called synchronously from the production update hook. Add the new unit to
+// the side that owns its producer now, but leave the native team change for
+// the game-thread timer (never re-enter the engine team code from inside the
+// production update).
+static void unitBorn(void *producerObject,void *unitObject) {
+    AcquireSRWLockExclusive(&lock);
+    if (g_ctrl && g_ctrl->state==SETUP_READY && match.serial &&
+        U(g_ctrl->tick)==match.serial &&
+        current(readGame,match)) {
+        Born born=inheritProduction(readGame,match,limited(),
+                                    U(producerObject),U(unitObject),delegated,control);
+        if (born.assigned) {
+            if (born.needTransfer) {
+                if (bornCount<sel::limit) {
+                    bornPending[bornCount++]={born.unit.id,born.unit.object,0,born.toAI};
+                } else if (bornLogged<32) {
+                    Log("handoff: born queue full unit=%u producer=%u",
+                        born.unit.id,born.producer);
+                }
+            }
+            if (bornLogged<32) {
+                ++bornLogged;
+                Log("handoff: born %s unit=%u producer=%u team=%08X transfer=%d",
+                    born.toAI?"ai":"player",born.unit.id,born.producer,
+                    born.team,int(born.needTransfer));
+            }
+        }
+    }
+    ReleaseSRWLockExclusive(&lock);
+}
+
+// Run under the holder of lock from the game-thread timer.
+static void settleBorn() {
+    if (!bornCount) return;
+    if (!g_ctrl || g_ctrl->state!=SETUP_READY || !timer || !match.serial ||
+        U(g_ctrl->tick)!=match.serial ||
+        !current(readGame,match)) return;
+    Teams sides{};
+    if (!teams(readGame,match,sides)) return;
+    U out=0;
+    for (U i=0;i<bornCount;++i) {
+        BornPending p=bornPending[i];
+        U id=0,team=0,owner=0;
+        const bool readable=sel::valid(p.object) &&
+            word(readGame,p.object+0xdc,id) && id==p.id &&
+            word(readGame,p.object+0x418,owner) && owner==match.player &&
+            word(readGame,p.object+0x414,team) &&
+            roleOf(readGame,p.object)==Role::Unit;
+        if (!readable) {
+            if (p.tries++<4) bornPending[out++]=p;
+            else Log("handoff: born stale unit=%u",p.id);
+            continue;
+        }
+        if (p.toAI) {
+            if (team==sides.automatic) continue;
+            if (team!=sides.manual) continue;
+            moveUnit(match.player,p.object,true,p.id,team,sides.automatic);
+            U after=0;
+            if (word(readGame,p.object+0x414,after) && after==sides.automatic) continue;
+        } else {
+            if (team==sides.manual) continue;
+            moveUnit(match.player,p.object,false,p.id,team,sides.manual);
+            U after=0;
+            if (word(readGame,p.object+0x414,after) && after==sides.manual) continue;
+        }
+        if (p.tries++<4) bornPending[out++]=p;
+        else Log("handoff: born transfer failed unit=%u",p.id);
+    }
+    bornCount=out;
 }
 static void execute(Action action,const Box &sample) {
     if (!nativeBuild(readGame)) {
@@ -146,6 +223,8 @@ static void pulse() {
         Log("handoff: game timer active tid=%lu",GetCurrentThreadId());
     }
     lastPulse=now;
+    settleBorn();
+    const bool bornPending=bornCount!=0;
     const bool fg=foregroundGame() && !pressed(VK_ESCAPE);
     const bool z=fg && pressed('Z'), x=fg && pressed('X');
     const bool a=fg && pressed('A'), s=fg && pressed('S');
@@ -157,7 +236,7 @@ static void pulse() {
     const LONG cmd=g_ctrl ? g_ctrl->cmd : LONG(CMD_NONE);
     const bool request=cmd==CMD_PAUSE_AI || cmd==CMD_RESUME_AI;
     const bool sweep=now-lastSweep>=500;
-    if (!sweep && !request && op==Action::None && xop==Action::None) return;
+    if (!sweep && !request && op==Action::None && xop==Action::None && !bornPending) return;
     if (!g_ctrl || g_ctrl->state!=SETUP_READY || U(g_ctrl->tick)!=match.serial) {
         endMatch(L"等待下一局副官"); return;
     }
@@ -180,7 +259,7 @@ static void pulse() {
         Teams t{};
         const U old=limited()?delegated.count:control.count;
         if (limited()) delegated.prune(readGame,match.player);
-        else if (teams(readGame,match,t)) control.prune(readGame,match,t);
+        else if (!bornPending && teams(readGame,match,t)) control.prune(readGame,match,t);
         const U left=limited()?delegated.count:control.count;
         if (old!=left) {
             Log("handoff: tracked %u -> %u",old,left);
@@ -205,6 +284,7 @@ static void arm(U player,U ai,U manager,U round) {
     AcquireSRWLockExclusive(&lock);
     if (nativeBuild(readGame)) {
         match={round,player,ai,manager};
+        bornCount=0; bornLogged=0;
         thread=GetCurrentThreadId();
         armedAt=lastSweep=GetTickCount();
         timer=SetTimer(nullptr,0,25,onTimer);

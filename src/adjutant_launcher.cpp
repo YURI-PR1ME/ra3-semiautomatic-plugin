@@ -1,4 +1,4 @@
-// RA3 AI 副官 v2.4 启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
+// RA3 AI 副官 v2.5.1 启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
@@ -683,7 +683,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-                                L"RA3 AI 副官 2.4 · 自动识别 Steam / 零售 · 原版 / 日冕",
+                                L"RA3 AI 副官 2.5.1 · 自动识别 Steam / 零售 · 原版 / 日冕",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);

@@ -1,4 +1,4 @@
-// RA3 AI 副官 · 2.4（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
+// RA3 AI 副官 · 2.5.1（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
 //   * ExitFix 1.2 的稳定结构（无每帧钩子、无自动挂载/detach、只通过游戏原生的
 //     开局建队入口创建 AI、控制通道带版本/进程号并保留映射句柄）
 //   * 完整版的游戏内悬浮面板
@@ -221,7 +221,7 @@ static bool InstallTeamSetupHook() {
 }
 
 // ------------------------------------------------------------------- panel
-static const int PANEL_W = 482;
+static const int PANEL_W = 528;
 static const int PANEL_H = 274;
 #include "tactics_panel.h"
 static wchar_t selected[128] = L"选中  ·  等待游戏";
@@ -298,7 +298,7 @@ static void DrawPanel(HDC dc) {
     auto oldFont=SelectObject(dc,font);
     wchar_t line[256]{};
     using commandbar::paintText;
-    swprintf(line,256,L"%ls  /  副官 2.4     %ls%ls",g_corona?L"日冕":ra3build::label,
+    swprintf(line,256,L"%ls  /  副官 2.5.1     %ls%ls",g_corona?L"日冕":ra3build::label,
              StateName(g_ctrl?g_ctrl->state:SETUP_NONE),
              g_ctrl && g_ctrl->aiPaused ? L"   ·   已暂停":L"");
     paintText(dc,12,8,line,RGB(136,206,255));
@@ -590,7 +590,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         OpenLog(hModule);
         Log("");
         Log("================================================");
-        Log("RA3 Adjutant v2.4 (%s) loaded  (build %s %s)",
+        Log("RA3 Adjutant v2.5.1 (%s) loaded  (build %s %s)",
             ra3build::tag, __DATE__, __TIME__);
         Log("  control via adjutant_launcher.exe (shared memory)");
         Log("================================================");

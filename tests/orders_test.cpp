@@ -25,6 +25,7 @@ static void checkImage(const char *path) {
     orders::coronaMode=false;
     assert(orders::stockSupported(read));
     assert(orders::supported(read));
+    assert(orders::bornSupported(read));
     assert(tacticalBuild(read));
     struct Sample { U address; corona::Reason reason; };
     const Sample samples[]={

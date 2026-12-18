@@ -284,12 +284,54 @@ static void __attribute__((naked,noinline)) groupEntry() {
     __asm__("movl %esi, %edx\n\tjmp ra3_route_group");
 }
 
+#ifndef RA3_ORDERS_TEST
+using BornFn=void (__attribute__((thiscall)) *)(void*,void*,void*);
+// Keep the engine's production notification intact; this call site is the
+// only one that passes both the producer building and the new unit.
+static void __attribute__((thiscall)) bornHook(void *player,void *producer,void *unit) {
+    hotkeys::unitBorn(producer,unit);
+    reinterpret_cast<BornFn>(uintptr_t(ra3build::bornTarget))(player,producer,unit);
+}
+static bool connectBorn() {
+    auto read=hotkeys::readGame;
+    if (bornSupported(read,U(&bornHook))) return true;
+    if (!bornSupported(read)) {
+        Log("orders: production notification site changed, auto inheritance disabled");
+        return false;
+    }
+    DWORD old=0;
+    if (!VirtualProtect(reinterpret_cast<void*>(ra3build::bornCall),5,
+                        PAGE_EXECUTE_READWRITE,&old)) {
+        Log("orders: auto inheritance VirtualProtect failed error=%lu",GetLastError());
+        return false;
+    }
+    U rel=U(&bornHook)-ra3build::bornCall-5;
+    std::memcpy(reinterpret_cast<void*>(ra3build::bornCall+1),&rel,sizeof rel);
+    FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(ra3build::bornCall),5);
+    const bool ok=bornSupported(read,U(&bornHook));
+    if (!ok) {
+        rel=ra3build::bornTarget-ra3build::bornCall-5;
+        std::memcpy(reinterpret_cast<void*>(ra3build::bornCall+1),&rel,sizeof rel);
+        FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(ra3build::bornCall),5);
+    }
+    DWORD ignored=0;
+    VirtualProtect(reinterpret_cast<void*>(ra3build::bornCall),5,old,&ignored);
+    if (ok) Log("orders: auto inheritance hook installed");
+    return ok;
+}
+#else
+static bool connectBorn() { return true; }
+#endif
+
 // Install only at match setup, before the local AI is created. Both calls
 // must validate and both pages must be writable before changing either.
 [[maybe_unused]] static bool connect() {
     const U ai=U(&aiEntry),fill=U(&groupEntry);
     auto read=hotkeys::readGame;
-    if (supported(read,ai,fill)) return true;
+    if (supported(read,ai,fill)) {
+        connectBorn();
+        return true;
+    }
     if (!supported(read)) return false;
     struct Site { U pc, target, original; DWORD protection; };
     Site sites[]={{fillCall,fill,playerFill,0},{aiDispatchCall,ai,dispatch,0}};
@@ -317,6 +359,7 @@ static void __attribute__((naked,noinline)) groupEntry() {
         DWORD ignored=0;
         VirtualProtect(reinterpret_cast<void*>(s.pc),5,s.protection,&ignored);
     }
+    if (ok) connectBorn();
     return ok;
 }
 } // namespace orders

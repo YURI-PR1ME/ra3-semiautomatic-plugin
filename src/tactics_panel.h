@@ -6,8 +6,9 @@ using tactics::Command;
 using tactics::Phase;
 using tactics::Notice;
 using sel::U;
-constexpr int top=37,height=37,left=12,step=116,width=110,corner=8;
-static const wchar_t *labels[]={L"计划进攻",L"打击目标",L"驻守地点",L"自主指挥"};
+constexpr int buttonCount=5,top=37,height=37,left=12,step=102,width=96,corner=8;
+static const wchar_t *labels[]={L"计划进攻",L"立刻进攻",L"打击目标",L"驻守地点",L"自主指挥"};
+static_assert(sizeof(labels)/sizeof(labels[0])==buttonCount,"button labels");
 static int hover=0,down=0;
 static LONG downSerial=0;
 static bool enabled() {
@@ -15,7 +16,7 @@ static bool enabled() {
            orders::gameThread && orders::taskView;
 }
 static int hit(int x,int y) {
-    if (x<left || y<top || y>=top+height || x>=left+step*4) return 0;
+    if (x<left || y<top || y>=top+height || x>=left+step*buttonCount) return 0;
     x-=left;
     return x%step<width ? x/step+1 : 0;
 }
@@ -24,7 +25,7 @@ static int hit(int x,int y) {
 static HRGN buttonRegion() {
     HRGN region=CreateRectRgn(0,0,0,0);
     if (!region) return nullptr;
-    for (int i=0;i<4;++i) {
+    for (int i=0;i<buttonCount;++i) {
         const int x=left+i*step;
         // Match RoundRect's one-pixel pen at the right/bottom edges and
         // corner tips. The panel test compares the region to the drawn pixels.
@@ -36,7 +37,7 @@ static HRGN buttonRegion() {
     return region;
 }
 static void submit(int button,LONG serial) {
-    if (!enabled() || serial!=g_ctrl->tick || button<0 || button>4) return;
+    if (!enabled() || serial!=g_ctrl->tick || button<0 || button>buttonCount) return;
     InterlockedExchange(&orders::taskClick,LONG((U(serial)<<4)|U(button)));
 }
 static void paintText(HDC dc,int x,int y,const wchar_t *s,COLORREF color) {
@@ -54,9 +55,12 @@ static void icon(HDC dc,int i,int x,int y,COLORREF color) {
     if (i==1) {
         for (int h:{-4,3}) { line(-7,h+4,0,h-2); line(0,h-2,7,h+4); }
     } else if (i==2) {
+        POINT p[]={{x+2,y-8},{x-4,y+1},{x,y+1},{x-2,y+8}};
+        Polyline(dc,p,4);
+    } else if (i==3) {
         Ellipse(dc,x-6,y-6,x+7,y+7);
         line(-9,0,-3,0); line(4,0,10,0); line(0,-9,0,-3); line(0,4,0,10);
-    } else if (i==3) {
+    } else if (i==4) {
         POINT p[]={{x,y-8},{x+7,y-5},{x+6,y+3},{x,y+8},{x-6,y+3},{x-7,y-5},{x,y-8}};
         Polyline(dc,p,7);
     } else {
@@ -73,8 +77,9 @@ static void draw(HDC dc) {
     const U count=snapshot>>12;
     const bool live=enabled();
     int active=phase==Phase::Rally || phase==Phase::Assault ? 1 :
-               phase==Phase::Strike ? 2 : phase==Phase::Guard ? 3 : 4;
-    for (int i=1;i<=4;++i) {
+               phase==Phase::Immediate ? 2 :
+               phase==Phase::Strike ? 3 : phase==Phase::Guard ? 4 : 5;
+    for (int i=1;i<=buttonCount;++i) {
         const bool aim=int(wait)==i;
         const bool selected=live && (aim || (wait==Command::None && active==i));
         const COLORREF ink=!live ? RGB(103,123,143) : aim ? RGB(255,211,124) :
@@ -113,7 +118,8 @@ static void draw(HDC dc) {
         else hint=L"选己方单位 → 点任务 → 右键地面或敌人";
     } else {
         const wchar_t *action=phase==Phase::Rally ? L"集结中" :
-            phase==Phase::Assault ? L"进攻中" : phase==Phase::Guard ? L"驻守中" :
+            (phase==Phase::Assault || phase==Phase::Immediate) ? L"进攻中" :
+            phase==Phase::Guard ? L"驻守中" :
             phase==Phase::Strike ? L"正在打击目标" : L"正在交回副官";
         swprintf(state,112,L"%ls  ·  %u 个单位    点「自主指挥」解除",action,count);
         hint=state;

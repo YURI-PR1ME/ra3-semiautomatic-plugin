@@ -28,7 +28,7 @@ static void checkPanelWindows(CtrlBlock &ctrl,HDC dc) {
         }
     }
     DeleteObject(region);
-    for (int i=0;i<4;++i) {
+    for (int i=0;i<buttonCount;++i) {
         const int x=left+i*step+width/2, y=top+height/2;
         POINT p{x,y};
         assert(ClientToScreen(g_buttons,&p));
@@ -71,7 +71,7 @@ int main(int argc,char **argv) {
     orders::task.enabled=true;
     orders::publishTask();
     assert(enabled());
-    for (int i=0;i<4;++i) {
+    for (int i=0;i<buttonCount;++i) {
         const int x=left+i*step;
         assert(hit(x,top)==i+1 && hit(x+width-1,top+height-1)==i+1);
         assert(hit(x+width,top)==0 && hit(x,top-1)==0);
@@ -110,5 +110,5 @@ int main(int argc,char **argv) {
     }
     SelectObject(dc,previous); DeleteObject(bmp); DeleteDC(dc);
     g_ctrl=nullptr;
-    puts("PASS: click-through panel, button regions vs GDI pixels, hide, pause and four mission buttons");
+    puts("PASS: click-through panel, button regions vs GDI pixels, hide, pause and five mission buttons");
 }
