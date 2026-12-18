@@ -47,15 +47,61 @@ static void reset() {
 }
 
 using TransferFn = void (__attribute__((thiscall)) *)(void*,void*,int);
+#ifdef RA3_ORDERS_TEST
+static void (*testTransfer)(U,U,bool,U,U,U)=nullptr;
+#endif
 static void moveUnit(U player,U object,bool give,U id,U before,U target) {
     Log("handoff: call match=%u tid=%lu action=%s id=%u old=%08X expected=%08X",
         match.serial,GetCurrentThreadId(),give?"give":"take",id,before,target);
-    auto transfer=reinterpret_cast<TransferFn>(uintptr_t(entry));
-    transfer(reinterpret_cast<void*>(uintptr_t(player)),reinterpret_cast<void*>(uintptr_t(object)),
-             give ? 1 : 0);
+#ifdef RA3_ORDERS_TEST
+    if (testTransfer) testTransfer(player,object,give,id,before,target);
+    else
+#endif
+    {
+        auto transfer=reinterpret_cast<TransferFn>(uintptr_t(entry));
+        transfer(reinterpret_cast<void*>(uintptr_t(player)),
+                 reinterpret_cast<void*>(uintptr_t(object)),give ? 1 : 0);
+    }
     U actual=0;
     word(readGame,object+0x414,actual);
     Log("handoff: return id=%u actual=%08X",id,actual);
+}
+// Any explicit handoff releases a pending automatic production transfer for
+// that object. The player's key must win over a delayed inheritance step.
+static void cancelBorn(U id,U object) {
+    for (U i=0;i<bornCount;) {
+        if (bornPending[i].id==id || bornPending[i].object==object)
+            bornPending[i]=bornPending[--bornCount];
+        else ++i;
+    }
+}
+static void cancelBorn(const Box &sample) {
+    for (U i=0;i<sample.count;++i)
+        cancelBorn(sample.rows[i].id,sample.rows[i].object);
+}
+// X+A is a command filter; Z+A/X+S must also return units from the native AI
+// teams so the game AI cannot keep reshuffling/ordering them after revocation.
+static bool recallUnit(U id,U object,U &moved,U &failed) {
+    if (!current(readGame,match) || !sel::valid(object)) return false;
+    if (roleOf(readGame,object)!=Role::Unit) return false;
+    const Ref ref{id,object};
+    U before=0;
+    if (!objectTeam(readGame,ref,match.player,before)) return false;
+    Teams sides{};
+    if (!teams(readGame,match,sides) || before==sides.manual) return false;
+    moveUnit(match.player,object,false,id,before,sides.manual);
+    U after=0;
+    if (current(readGame,match) && objectTeam(readGame,ref,match.player,after) &&
+        after==sides.manual) {
+        ++moved;
+        return true;
+    }
+    ++failed;
+    return false;
+}
+static void recallBox(const Box &sample,U &moved,U &failed) {
+    for (U i=0;i<sample.count && current(readGame,match);++i)
+        recallUnit(sample.rows[i].id,sample.rows[i].object,moved,failed);
 }
 
 // Called synchronously from the production update hook. Add the new unit to
@@ -142,6 +188,11 @@ static void execute(Action action,const Box &sample) {
     if (result.expired) {
         message(L"队伍未就绪或对局已切换"); return;
     }
+    cancelBorn(sample);
+    U moved=0,recallFailed=0;
+    if (action==Action::Take && limited()) recallBox(sample,moved,recallFailed);
+    if (moved || recallFailed)
+        Log("handoff: recall selected=%u moved=%u failed=%u",sample.count,moved,recallFailed);
     if (limited() ? action==Action::Give : action==Action::Take) {
         const List &records=recordsForMode();
         for (U i=0;i<sample.count;++i) {
@@ -151,8 +202,12 @@ static void execute(Action action,const Box &sample) {
                     row->role==Role::Yard?"yard":"factory",limited()?"ai":"player");
         }
     }
-    swprintf(status,128,L"%ls %u   跳过 %u   未确认 %u",
-             action==Action::Give?L"托管":L"接管",result.changed,result.skipped,result.failed);
+    if (limited() && action==Action::Take)
+        swprintf(status,128,L"收回 换队 %u   撤销托管 %u   失败 %u",
+                 moved,result.changed,result.failed+recallFailed);
+    else
+        swprintf(status,128,L"%ls %u   跳过 %u   未确认 %u",
+                 action==Action::Give?L"托管":L"接管",result.changed,result.skipped,result.failed);
 }
 // X + S: build a Box from the tracked manual units and hand them all back.
 static void giveAll() {
@@ -205,9 +260,15 @@ static void handoffSelection(Action op) {
 static void all() {
     if (!limited()) { giveAll(); return; }
     const U n=delegated.count;
+    U moved=0,failed=0;
+    for (U i=0;i<delegated.count;++i) {
+        const Ref r=delegated.tracked[i];
+        cancelBorn(r.id,r.object);
+        recallUnit(r.id,r.object,moved,failed);
+    }
     delegated.clear();
-    Log("handoff: recalled all delegated units count=%u",n);
-    swprintf(status,128,L"全部收回 %u",n);
+    Log("handoff: recalled all delegated units count=%u moved=%u failed=%u",n,moved,failed);
+    swprintf(status,128,L"全部收回 %u   换队 %u   失败 %u",n,moved,failed);
 }
 static void pause(bool value) {
     orders::setPaused(value);

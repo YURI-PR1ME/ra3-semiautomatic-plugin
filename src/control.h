@@ -3,7 +3,7 @@
 #include <cstring>
 #include "corona.h"
 
-// RA3 AI 副官 v2.5.1（Steam / 零售 1.12，原版 / 日冕自动识别）
+// RA3 AI 副官 v2.5.2（Steam / 零售 1.12，原版 / 日冕自动识别）
 //
 // The test uses its own name and never touches the game's channel.
 #ifdef EXIT_TEST
@@ -15,7 +15,7 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-    STATUS_VERSION = 26,
+    STATUS_VERSION = 27,
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
 };
