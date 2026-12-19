@@ -26,6 +26,47 @@ static void checkImage(const char *path) {
     assert(orders::stockSupported(read));
     assert(orders::supported(read));
     assert(orders::bornSupported(read));
+    // Simulated consumer identities, no client or game is loaded.
+    {
+        constexpr U next=0x00a20000u,self=0x00a30000u;
+        const auto owned=[](U address){return address==0x00a10000u || address==next;};
+        const auto unknown=[](U){return false;};
+        const U owner=0x00a10000u;
+        U q1=0x81000,q2=0x82000,route=next,consumer=0;
+        bool badSource=false;
+        auto alt=[&](U address,void *out,size_t n) {
+            if (n==4) {
+                auto word=[&](U value){std::memcpy(out,&value,4);return true;};
+                if (address==queueBlock+2 && badSource) return word(aiQueue);
+                if (address==queueBlock+0x13) return word(owner-(queueBlock+0x17));
+                if (address==aiDispatchCall+1) return word(route-(aiDispatchCall+5));
+                if (address==humanQueue) return word(q1);
+                if (address==aiQueue) return word(q2);
+            }
+            return read(address,out,n);
+        };
+        assert(playerRoute(read,unknown)==corona::Ok);
+        assert(playerRoute(alt,unknown)==corona::HumanRoute);
+        assert(playerRoute(alt,owned)==corona::Ok);
+        assert(matchConsumer(read,unknown,self,dispatch,consumer)==corona::Ok && consumer==dispatch);
+        assert(matchConsumer(alt,owned,self,dispatch,consumer)==corona::Ok && consumer==next);
+        assert(selectConsumer(dispatch,next,self,dispatch,owned,consumer)==corona::AiRoute && !consumer);
+        route=self;
+        assert(matchConsumer(alt,owned,self,next,consumer)==corona::Ok && consumer==next);
+        assert(matchConsumer(alt,owned,self,self,consumer)==corona::AiRoute && !consumer);
+        route=0x00a40000u;
+        assert(matchConsumer(alt,owned,self,next,consumer)==corona::AiRoute && !consumer);
+        route=next;
+        assert(matchConsumer(alt,unknown,self,next,consumer)==corona::HumanRoute && !consumer);
+        puts("PASS: separate AI receiver preserved, repeat match, no recursive or unknown consumer");
+        q2=q1;
+        assert(playerRoute(alt,owned)==corona::QueueIdentity);
+        q2=0;
+        assert(playerRoute(alt,owned)==corona::QueueIdentity);
+        badSource=true;
+        assert(playerRoute(alt,owned)==corona::HumanQueue);
+        puts("PASS: player route requires original source, verified owner and separate queues");
+    }
     assert(tacticalBuild(read));
     struct Sample { U address; corona::Reason reason; };
     const Sample samples[]={
@@ -42,10 +83,11 @@ static void checkImage(const char *path) {
         byte^=1;
         assert(checkIsolation(read,dispatch,playerFill,provider)==sample.reason &&
                !orders::supported(read));
+        assert(checkIsolation(read,dispatch,playerFill,provider,true)==sample.reason);
         byte^=1;
     }
     assert(checkIsolation(read,dispatch,playerFill,provider)==corona::Ok);
-    puts("PASS: independent Corona failure reasons for 11 isolation checks");
+    printf("PASS: %s stock and Corona images, 11 isolation checks and reasons\n",ra3build::tag);
     // A supported Corona entry must leave the downstream queue, message,
     // group and return contracts intact. No running game is involved.
     auto &entry=bytes[dispatch-sel::base];

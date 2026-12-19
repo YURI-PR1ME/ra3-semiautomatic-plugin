@@ -67,15 +67,17 @@ inline bool launch(const wchar_t *line) { return detect(line)==Edition::Corona; 
 enum Reason {
     Ok, PlayerIndex, PlayerList, PlayerMismatch, Selection, HumanQueue, AiQueue,
     Dispatch, Recipients, PlayerGroup, TeamData, AiSelection, TeamSelect,
-    Resolve, AddGroup, Commands, Connection, Production, UnsupportedMod, DispatchArgs, DispatchReturn
+    Resolve, AddGroup, Commands, Connection, Production, UnsupportedMod, DispatchArgs, DispatchReturn,
+    HumanRoute, QueueIdentity, AiRoute
 };
 inline const char *name(Reason reason) {
     constexpr const char *names[]={"ok","player-index","player-list","player-mismatch",
         "selection","human-queue","ai-queue","dispatch","recipients","player-group",
         "team-data","ai-selection","team-select","resolver","group-list","commands",
-        "connection","production","mod","dispatch-args","dispatch-return"};
-    static_assert(sizeof(names)/sizeof(*names)==DispatchReturn+1);
-    return reason>=Ok && reason<=DispatchReturn ? names[reason] : "unknown";
+        "connection","production","mod","dispatch-args","dispatch-return",
+        "human-route","queue-identity","ai-route"};
+    static_assert(sizeof(names)/sizeof(*names)==AiRoute+1);
+    return reason>=Ok && reason<=AiRoute ? names[reason] : "unknown";
 }
 inline const wchar_t *message(long reason) {
     switch (reason) {
@@ -84,6 +86,9 @@ inline const wchar_t *message(long reason) {
         case PlayerMismatch: return L"玩家归属不匹配";
         case Selection: return L"选择接口不兼容";
         case HumanQueue: return L"玩家指令队列不兼容";
+        case HumanRoute: return L"玩家指令来源未确认";
+        case QueueIdentity: return L"玩家与 AI 队列未能区分";
+        case AiRoute: return L"AI 指令接收方未确认";
         case AiQueue: return L"AI 指令队列不兼容";
         case Dispatch: return L"指令分发不兼容";
         case DispatchArgs: return L"分发参数不兼容";

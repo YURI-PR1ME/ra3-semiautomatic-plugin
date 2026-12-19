@@ -1,4 +1,4 @@
-// RA3 AI 副官 v2.5.2 启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
+// RA3 AI 副官 v2.6 兼容测试 2启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
@@ -96,6 +96,7 @@ static int SeDebugAttr() {
 
 // ------------------------------------------------------------ control block
 #include "control.h"
+#include "launcher_state.h"
 
 static const wchar_t* kProcName = L"ra3_1.12.game";
 static HWND g_status = nullptr;
@@ -481,14 +482,16 @@ static void RefreshUi() {
     const LONG localBuild = (!ready && g_pid) ? DetectGameBuild(g_pid) : BUILD_UNKNOWN;
     static int previous = -1;
     static DWORD previousPid = 0, previousError = 0;
-    static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1;
+    static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1, previousIssue=-1;
     if (previous != (int)link || previousPid != g_pid || previousError != err ||
         previousState != g_last.state || previousSeq != g_last.tick ||
-        previousNext != g_last.nextEnabled || previousDiff != g_last.nextDifficulty) {
-        LogLine("status: pid=%lu read=%lu version=%ld owner=%ld installed=%ld seq=%ld state=%ld next=%ld diff=%ld build=%ld env=%ld",
+        previousNext != g_last.nextEnabled || previousDiff != g_last.nextDifficulty ||
+        previousIssue!=g_last.issue) {
+        LogLine("status: pid=%lu read=%lu version=%ld owner=%ld installed=%ld seq=%ld state=%ld next=%ld diff=%ld build=%ld env=%ld issue=%ld reason=%s",
                 g_pid, err, g_last.version, g_last.process, g_last.installed,
                 g_last.tick, g_last.state, g_last.nextEnabled, g_last.nextDifficulty,
-                g_last.build, g_last.env);
+                g_last.build, g_last.env, g_last.issue,corona::name(corona::Reason(g_last.issue)));
+        previousIssue=g_last.issue;
         previous = (int)link;
         previousPid = g_pid;
         previousError = err;
@@ -507,8 +510,7 @@ static void RefreshUi() {
             case SETUP_UNAVAILABLE: result = L"本地玩家尚未就绪"; break;
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
             case SETUP_FAILED: result = L"副官未完整创建"; break;
-            case SETUP_ISOLATION_FAILED: result = g_last.env==ENV_CORONA ?
-                corona::message(g_last.issue) : L"指挥隔离校验失败，本局停用"; break;
+            case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
         }
     }
     wchar_t buf[640] = {};
@@ -605,8 +607,14 @@ static void RefreshUi() {
     // Stock games auto-load at the main menu; the Corona client launch waits
     // for the button as in the verified 2.2 path. The build chooses the DLL.
     static DWORD autoTriedPid = 0;
+    static RecentConnection recent;
+    const DWORD now=GetTickCount();
+    if (ready) recent.remember(g_pid,now);
     if (!g_pid) {
         autoTriedPid = 0;
+    } else if (link==Link::NotLoaded && recent.closing(g_pid,now)) {
+        // A closing game is not a new session. No automatic retry.
+        autoTriedPid=g_pid;
     } else if (link == Link::NotLoaded && autoTriedPid != g_pid) {
         autoTriedPid = g_pid;
         if (localEdition == 0 && localBuild != BUILD_UNKNOWN) {
@@ -683,7 +691,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-    L"RA3 AI 副官 2.5.2 · 自动识别 Steam / 零售 · 原版 / 日冕",
+    L"RA3 AI 副官 2.6 RC2 · 战网兼容 · Steam / 分发版",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);

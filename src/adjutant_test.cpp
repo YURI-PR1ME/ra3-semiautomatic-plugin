@@ -1,4 +1,4 @@
-// RA3 AI 副官 · 2.5.2（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
+// RA3 AI 副官 · 2.6 兼容测试 2（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
 //   * ExitFix 1.2 的稳定结构（无每帧钩子、无自动挂载/detach、只通过游戏原生的
 //     开局建队入口创建 AI、控制通道带版本/进程号并保留映射句柄）
 //   * 完整版的游戏内悬浮面板
@@ -96,6 +96,18 @@ static corona::Reason CheckLocalPlayer(Read read, uint32_t player, uint32_t &ind
     return indexed==player ? corona::Ok : corona::PlayerMismatch;
 }
 
+// Both editions use the same local ownership test and the same fallback.
+// Never create an AI on a failed isolation/ownership check.
+static bool AcceptMatch(CtrlBlock &ctrl,corona::Reason issue,bool production) {
+    if (issue!=corona::Ok) {
+        InterlockedExchange(&ctrl.issue,issue);
+        return false;
+    }
+    if (!production) InterlockedExchange(&ctrl.curMode,MODE_SELECTED);
+    InterlockedExchange(&ctrl.issue,production ? corona::Ok : corona::Production);
+    return true;
+}
+
 static void StartMatch() {
     if (!g_ctrl || g_ctrl->magic != CTRL_MAGIC || g_ctrl->version != STATUS_VERSION ||
         g_ctrl->process != (LONG)GetCurrentProcessId() || g_ctrl->installed != 1) return;
@@ -122,34 +134,22 @@ static void StartMatch() {
         return;
     }
     uint32_t index=0;
-    if (g_corona) {
-        const auto playerCheck=CheckLocalPlayer(hotkeys::readGame,uint32_t(p),index);
-        if (playerCheck!=corona::Ok) return RejectSetup(playerCheck);
-        const bool production=orders::productionBuild(hotkeys::readGame);
-        Log("compat: phase=match seq=%ld player=ok production=%d",g_ctrl->tick,int(production));
-        if (!orders::connect()) {
-            const auto reason=orders::checkIsolation(hotkeys::readGame);
-            return RejectSetup(reason==corona::Ok ? corona::Connection : reason);
-        }
-        if (!production) {
-            // Never interpret or forward unverified production messages. Use the
-            // existing unit-only allow list and keep buildings in player control.
-            InterlockedExchange(&g_ctrl->curMode,MODE_SELECTED);
-            InterlockedExchange(&g_ctrl->issue,corona::Production);
-            Log("compat: phase=match seq=%ld reason=production mode=units-only",g_ctrl->tick);
-        }
-    } else {
-        uint32_t list=0, indexed=0;
-        if (!SafeRead((const void*)(p+0x20), &index) || index>=20 ||
-            !SafeRead((const void*)G_PLAYERLIST,&list) || !list ||
-            !SafeRead((const void*)(list+0x30+4*index),&indexed) || indexed!=p ||
-            !orders::productionBuild(hotkeys::readGame) ||
-            !orders::connect()) {
-            Log("orders: failed player or game build check, AI skipped");
-            SetupStatus(SETUP_ISOLATION_FAILED);
-            return;
-        }
-    }
+    const auto playerCheck=CheckLocalPlayer(hotkeys::readGame,uint32_t(p),index);
+    if (playerCheck!=corona::Ok) return RejectSetup(playerCheck);
+    battle::client.refresh();
+    const auto native=orders::playerRoute(hotkeys::readGame,[](uint32_t){return false;});
+    const auto client=orders::playerRoute(hotkeys::readGame,[](uint32_t dest){
+        return battle::client.owns(dest);
+    });
+    Log("compat: phase=match seq=%ld client=%s native=%s player-route=%s",g_ctrl->tick,
+        battle::client.label(),corona::name(native),corona::name(client));
+    const bool production=orders::productionBuild(hotkeys::readGame);
+    Log("compat: phase=match seq=%ld build=%s player=ok production=%d",g_ctrl->tick,
+        ra3build::tag,int(production));
+    const auto isolation=orders::connectStatus();
+    if (!AcceptMatch(*g_ctrl,isolation,production)) return RejectSetup(isolation);
+    if (!production)
+        Log("compat: phase=match seq=%ld reason=production mode=units-only",g_ctrl->tick);
     LONG diff = g_ctrl->nextDifficulty;
     if (diff < DIFF_EASY || diff > DIFF_BRUTAL) diff = DIFF_HARD;
     SetupStatus(SETUP_STARTED);
@@ -278,8 +278,7 @@ static const wchar_t* StateName(LONG s) {
         case SETUP_EXISTING:    return L"已有 AI，跳过";
         case SETUP_UNAVAILABLE: return L"本地玩家未就绪";
         case SETUP_FAILED:      return L"副官未完整创建";
-        case SETUP_ISOLATION_FAILED: return g_corona ? corona::message(g_ctrl->issue) :
-                                                     L"指挥隔离校验失败，本局停用";
+        case SETUP_ISOLATION_FAILED: return corona::message(g_ctrl->issue);
         default:                return L"等待开局";
     }
 }
@@ -298,7 +297,7 @@ static void DrawPanel(HDC dc) {
     auto oldFont=SelectObject(dc,font);
     wchar_t line[256]{};
     using commandbar::paintText;
-    swprintf(line,256,L"%ls  /  副官 2.5.2     %ls%ls",g_corona?L"日冕":ra3build::label,
+    swprintf(line,256,L"%ls  /  副官 2.6 兼容测试 2     %ls%ls",g_corona?L"日冕":ra3build::label,
              StateName(g_ctrl?g_ctrl->state:SETUP_NONE),
              g_ctrl && g_ctrl->aiPaused ? L"   ·   已暂停":L"");
     paintText(dc,12,8,line,RGB(136,206,255));
@@ -590,7 +589,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         OpenLog(hModule);
         Log("");
         Log("================================================");
-    Log("RA3 Adjutant v2.5.2 (%s) loaded  (build %s %s)",
+        Log("RA3 Adjutant v2.6-rc2 (%s) loaded  (build %s %s)",
             ra3build::tag, __DATE__, __TIME__);
         Log("  control via adjutant_launcher.exe (shared memory)");
         Log("================================================");
@@ -623,6 +622,13 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             } else {
                 Log("compat: phase=menu env=stock-1.12");
                 const bool supported=sel::supported(hotkeys::readGame);
+                const auto issue=orders::checkIsolation(hotkeys::readGame,orders::dispatch,
+                    orders::playerFill,corona::owner,true);
+                Log("compat: phase=menu reason=%s production=%d tactics=%d handoff=%d",
+                    corona::name(issue), int(orders::productionBuild(hotkeys::readGame)),
+                    int(orders::tacticalBuild(hotkeys::readGame)),
+                    int(handoff::nativeBuild(hotkeys::readGame)));
+                InterlockedExchange(&g_ctrl->issue,issue);
                 if (!supported) Log("setup: unsupported game build");
                 InterlockedExchange(&g_ctrl->installed, supported && InstallTeamSetupHook() ? 1 : -1);
             }

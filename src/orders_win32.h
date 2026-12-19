@@ -19,7 +19,7 @@ struct Engine {
 #ifdef RA3_ORDERS_TEST
 static Engine native{};
 #else
-static const Engine native{
+static Engine native{
     reinterpret_cast<DispatchFn>(dispatch), reinterpret_cast<FillFn>(playerFill),
     reinterpret_cast<ResolveFn>(resolve), reinterpret_cast<FillFn>(addObject),
     reinterpret_cast<FreeFn>(release)
@@ -325,16 +325,16 @@ static bool connectBorn() { return true; }
 
 // Install only at match setup, before the local AI is created. Both calls
 // must validate and both pages must be writable before changing either.
-[[maybe_unused]] static bool connect() {
+[[maybe_unused]] static bool connect(U previous) {
     const U ai=U(&aiEntry),fill=U(&groupEntry);
     auto read=hotkeys::readGame;
     if (supported(read,ai,fill)) {
         connectBorn();
         return true;
     }
-    if (!supported(read)) return false;
+    if (!supported(read,previous)) return false;
     struct Site { U pc, target, original; DWORD protection; };
-    Site sites[]={{fillCall,fill,playerFill,0},{aiDispatchCall,ai,dispatch,0}};
+    Site sites[]={{fillCall,fill,playerFill,0},{aiDispatchCall,ai,previous,0}};
     unsigned ready=0;
     for (auto &s:sites) {
         if (!VirtualProtect(reinterpret_cast<void*>(s.pc),5,PAGE_EXECUTE_READWRITE,
@@ -348,7 +348,7 @@ static bool connectBorn() { return true; }
             FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(s.pc),5);
         }
     };
-    bool ok=ready==2 && supported(read);
+    bool ok=ready==2 && supported(read,previous);
     if (ok) {
         write(true);
         ok=supported(read,ai,fill);
@@ -361,5 +361,30 @@ static bool connectBorn() { return true; }
     }
     if (ok) connectBorn();
     return ok;
+}
+
+// Keep forwarding to the verified AI consumer across matches. This includes
+// nonlocal and out-of-match traffic. The player consumer is never substituted.
+[[maybe_unused]] static corona::Reason connectStatus() {
+    U previous=0;
+    const auto status=matchConsumer(hotkeys::readGame,
+        [](U target){return battle::client.owns(target);},U(&aiEntry),
+        U(native.process),previous);
+    if (status!=corona::Ok) return status;
+    if (connect(previous)) {
+        native.process=reinterpret_cast<DispatchFn>(uintptr_t(previous));
+        Log("compat: phase=match seq=%ld ai-route=%s",g_ctrl->tick,
+            previous==dispatch?"game":"ra3bn");
+        return corona::Ok;
+    }
+    const auto review=[](U queue,U group) {
+        return checkIsolation(hotkeys::readGame,queue,group,corona::owner,!coronaMode);
+    };
+    auto issue=review(previous,playerFill);
+    if (issue==corona::AiQueue) {
+        auto repeat=review(U(&aiEntry),U(&groupEntry));
+        if (repeat!=corona::AiQueue) issue=repeat;
+    }
+    return issue==corona::Ok ? corona::Connection : issue;
 }
 } // namespace orders

@@ -1,8 +1,18 @@
 #include "../src/adjutant_test.cpp"
+#include "../src/launcher_state.h"
 #include <cassert>
 
 int main() {
     using namespace corona;
+    RecentConnection recent;
+    assert(!recent.closing(12,100));
+    recent.remember(12,100);
+    recent.remember(0,150);
+    assert(recent.closing(12,300) && !recent.closing(0,300));
+    assert(!recent.closing(13,300) && !recent.closing(12,15100));
+    recent.remember(13,0xffffff00u);
+    assert(recent.closing(13,0x100) && !recent.closing(12,0x100));
+    puts("PASS: stale game at shutdown, temporary zero, new game and timer wrap");
     assert(component(L"EnhancerCorona.dll",1792757126u,4907008u)==Provider::Enhancer);
     assert(component(L"RA3LuaBridge.dll",1783081865u,1540096u)==Provider::LuaBridge);
     assert(component(L"OTHER.dll",1792757126u,4907008u)==Provider::Unknown);
@@ -45,5 +55,42 @@ int main() {
     assert(CheckLocalPlayer(read,p,index)==PlayerList);
     slot=20;
     assert(CheckLocalPlayer(read,p,index)==PlayerIndex);
+    CtrlBlock c{};
+    c.nextMode=MODE_FULL;
+    for (auto env:{ENV_STOCK,ENV_CORONA}) {
+        c.env=env;
+        for (auto mode:{MODE_FULL,MODE_SELECTED}) {
+            c.curMode=mode;
+            for (bool production:{true,false}) {
+                for (auto fault:{PlayerIndex,PlayerList,PlayerMismatch,Selection,
+                                 HumanQueue,AiQueue,Dispatch,DispatchArgs,DispatchReturn,
+                                 Recipients,PlayerGroup,TeamData,AiSelection,TeamSelect,
+                                 Resolve,AddGroup,Commands,Connection,HumanRoute,QueueIdentity,AiRoute}) {
+                    assert(!AcceptMatch(c,fault,production));
+                    assert(c.issue==fault && c.curMode==mode && c.nextMode==MODE_FULL);
+                }
+            }
+            assert(AcceptMatch(c,Ok,true) && c.issue==Ok && c.curMode==mode);
+            assert(AcceptMatch(c,Ok,false) && c.issue==Production);
+            assert(c.curMode==MODE_SELECTED && c.nextMode==MODE_FULL);
+            c.curMode=c.nextMode;
+            assert(AcceptMatch(c,Ok,true) && c.issue==Ok && c.curMode==MODE_FULL);
+        }
+    }
+    unsigned char invalid[32]{};
+    assert(!battle::knownFile(battle::imageBytes,invalid,sizeof invalid));
+    assert(!battle::knownFile(battle::imageBytes,invalid,31));
+    battle::Client unknownClient;
+    assert(!unknownClient.owns(0) && !unknownClient.owns(1));
+    wchar_t local[MAX_PATH]{};
+    assert(GetModuleFileNameW(nullptr,local,MAX_PATH));
+    assert(!battle::verifyFile(local));
+    wchar_t candidate[1024]{};
+    DWORD n=GetEnvironmentVariableW(L"RA3_TEST_CONTENT",candidate,1024);
+    if (n>0 && n<1024) {
+        assert(battle::verifyFile(candidate));
+        puts("PASS: RA3BattleNet 2.0.0.4 local content digest");
+    }
+    printf("PASS: %s stock and Corona setup, isolation failure priority, production-only downgrade and recovery\n",ra3build::tag);
     puts("PASS: stock/Corona/unsupported launch detection, Corona components, local player identity");
 }
