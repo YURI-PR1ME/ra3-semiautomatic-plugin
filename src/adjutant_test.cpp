@@ -56,6 +56,10 @@ static bool SafeRead(const void* addr, T* out) {
     return SafeRead(addr, out, sizeof(T));
 }
 
+#ifdef RA3_LINK_PROBE
+#include "link_probe.h"
+#endif
+
 static uintptr_t LocalPlayer() {
     uintptr_t list = 0;
     if (!SafeRead((const void*)G_PLAYERLIST, &list) || !list) return 0;
@@ -119,6 +123,15 @@ static void StartMatch() {
     InterlockedIncrement(&g_ctrl->tick);
     Log("compat: phase=match seq=%ld env=%s",g_ctrl->tick,
         g_corona?"corona-3.259":"stock-1.12");
+#ifdef RA3_LINK_PROBE
+    linkprobe::beginMatch();
+    const bool installed=linkprobe::install();
+    battle::client.refresh();
+    Log("link-probe: match seq=%ld client=%s installed=%d",
+        g_ctrl->tick,battle::client.label(),int(installed));
+    SetupStatus(installed?SETUP_LINK_PROBE:SETUP_FAILED);
+    return;
+#else
     InterlockedExchange(&g_ctrl->curMode,g_ctrl->nextMode==MODE_SELECTED ? MODE_SELECTED : MODE_FULL);
     if (g_ctrl->nextEnabled != 1) {
         SetupStatus(SETUP_DISABLED);
@@ -169,6 +182,7 @@ static void StartMatch() {
     SetupStatus(SETUP_READY);
     Log("setup: createAI difficulty=%ld", diff);
     hotkeys::arm(p,ai,mgr,static_cast<uint32_t>(g_ctrl->tick));
+#endif
 }
 
 static void OnTeamSetupHook() {
@@ -281,6 +295,7 @@ static const wchar_t* StateName(LONG s) {
         case SETUP_UNAVAILABLE: return L"本地玩家未就绪";
         case SETUP_FAILED:      return L"副官未完整创建";
         case SETUP_ISOLATION_FAILED: return corona::message(g_ctrl->issue);
+        case SETUP_LINK_PROBE:  return L"链路测试运行中";
         default:                return L"等待开局";
     }
 }
@@ -304,6 +319,22 @@ static void DrawPanel(HDC dc) {
              StateName(g_ctrl?g_ctrl->state:SETUP_NONE),
              g_ctrl && g_ctrl->aiPaused ? L"   ·   已暂停":L"");
     paintText(dc,12,8,line,RGB(136,206,255));
+#ifdef RA3_LINK_PROBE
+    const auto muted=RGB(163,182,204);
+    const auto counts=linkprobe::snapshot();
+    paintText(dc,12,111,L"链路测试版 · 只记录，不启用副官",muted);
+    paintText(dc,12,133,L"进入战网多人对局并正常操作",muted);
+    swprintf(line,256,L"采集命令 %ld    通道1调用 %ld",counts.collect,counts.channel);
+    paintText(dc,12,156,line,RGB(138,235,183));
+    swprintf(line,256,L"发出命令包 %ld    收到命令包 %ld",counts.sent,
+             counts.recvPacket+counts.recvBatch);
+    paintText(dc,12,178,line,RGB(255,209,129));
+    swprintf(line,256,L"接收路径  分发 %ld    批次 %ld",counts.recvPacket,counts.recvBatch);
+    paintText(dc,12,200,line,muted);
+    swprintf(line,256,L"本局序号 %ld    日志搜索 link-probe:",g_ctrl?g_ctrl->tick:0L);
+    paintText(dc,12,222,line,muted);
+    paintText(dc,12,245,L"本构建不创建 AI、不换队、不过滤命令",RGB(193,214,235));
+#else
     commandbar::draw(dc);
     const auto muted=RGB(163,182,204);
     if (g_ctrl) {
@@ -327,6 +358,7 @@ static void DrawPanel(HDC dc) {
              orders::productionSent,orders::productionDenied);
     paintText(dc,12,222,line,muted);
     paintText(dc,12,245,L"Z+S 托管     Z+A 收回     X+A 暂停 / 恢复",RGB(193,214,235));
+#endif
     SelectObject(dc,oldFont); DeleteObject(font);
 }
 static void PaintPanel(HWND hwnd) {
@@ -491,6 +523,9 @@ static DWORD WINAPI PanelThread(LPVOID) {
             }
         }
         ReadSelection();
+#ifdef RA3_LINK_PROBE
+        if (g_ctrl) linkprobe::summary(GetTickCount());
+#endif
         RefreshPanel(g_panelVisible!=0);
         MsgWaitForMultipleObjects(0,nullptr,FALSE,120,QS_ALLINPUT);
     }
@@ -650,6 +685,12 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
                 InterlockedExchange(&g_ctrl->installed, supported && InstallTeamSetupHook() ? 1 : -1);
             }
         }
+#ifdef RA3_LINK_PROBE
+        if (g_ctrl && g_ctrl->env) {
+            const bool installed=linkprobe::install();
+            Log("link-probe: install-at-load=%d env=%ld", int(installed), g_ctrl->env);
+        }
+#endif
         HANDLE th = CreateThread(nullptr, 0, PanelThread, nullptr, 0, nullptr);
         if (th) CloseHandle(th);
     } else if (reason == DLL_PROCESS_DETACH) {

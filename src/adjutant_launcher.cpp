@@ -639,10 +639,16 @@ static void RefreshUi() {
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
             case SETUP_FAILED: result = L"副官未完整创建"; break;
             case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
+            case SETUP_LINK_PROBE: result = L"链路测试运行中"; break;
         }
     }
     wchar_t buf[640] = {};
     const wchar_t* text = nullptr;
+#ifdef RA3_LINK_PROBE
+    const wchar_t* waiting = L"等待开局，请进入多人对局。";
+#else
+    const wchar_t* waiting = L"等待开局，请开始一局单机遭遇战。";
+#endif
     switch (link) {
         case Link::Ready: {
             int n = 0;
@@ -652,7 +658,7 @@ static void RefreshUi() {
                          g_last.tick ? L"最近一次开局    " : L"",
                          g_last.tick ? result :
                          g_last.issue ? corona::message(g_last.issue) :
-                         L"等待开局，请开始一局单机遭遇战。");
+                         waiting);
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
                               g_last.queue ? L"非空" : L"空");
@@ -666,6 +672,9 @@ static void RefreshUi() {
             if (g_last.tick && g_last.state==SETUP_READY)
                 n += swprintf(buf + n, 640 - n, L"\r\nAI 状态 %ls",
                               g_last.aiPaused ? L"已暂停（可恢复）" : L"运行中");
+            if (g_last.state==SETUP_LINK_PROBE)
+                n += swprintf(buf + n, 640 - n,
+                              L"\r\n测试版只记录网络指令路径，不启用副官");
             break;
         }
         case Link::NoGame: text = g_multipleGames ?
@@ -714,6 +723,14 @@ static void RefreshUi() {
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
+#ifdef RA3_LINK_PROBE
+    EnableWindow(g_btnAttach, FALSE);
+    EnableWindow(g_btnDetach, FALSE);
+    EnableWindow(g_btnPanel, ready);
+    EnableWindow(g_btnPause, FALSE);
+    EnableWindow(g_mode, FALSE);
+    EnableWindow(g_combo, FALSE);
+#else
     EnableWindow(g_btnAttach, ready && !g_last.nextEnabled);
     EnableWindow(g_btnDetach, ready && g_last.nextEnabled);
     EnableWindow(g_btnPanel, ready);
@@ -731,6 +748,7 @@ static void RefreshUi() {
         if (cur != g_last.nextDifficulty)
             SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
     }
+#endif
 
     // Stock games auto-load at the main menu; the Corona client launch waits
     // for the button as in the verified 2.2 path. The build chooses the DLL.
@@ -821,8 +839,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
+#ifdef RA3_LINK_PROBE
+    L"RA3 AI 副官 " ADJUTANT_VERSION_WIDE
+    L" · 网络链路测试版 · 只记录不改动对局",
+#else
     L"RA3 AI 副官 " ADJUTANT_VERSION_WIDE
     L" · 单文件 · 战网兼容 · Steam / 分发版",
+#endif
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);
