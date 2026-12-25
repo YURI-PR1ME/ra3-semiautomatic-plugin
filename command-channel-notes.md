@@ -109,6 +109,16 @@ GameSpy 入站回调
 
 补充：`0x65FEF0` 的通道 1 参数依次为“类型 1、当前逻辑帧、网络对象 A、连接对象指针、通道发送帧游标”；`0x65E810` 在真正调用 `0x642760` 前会检查网络对象状态字段，未连接时不会发到 GameSpy。
 
+## 这里的 GameSpy 与 RA3BattleNet 的关系
+
+“GameSpy 已关服”和“游戏仍在调用 GameSpy 代码”不矛盾：
+
+- 这里说的 GameSpy 是 RA3 1.12 可执行文件里**静态链接的网络 SDK 和 GameManager 协议**，不是 `gamespy.com` 上的公网服务器。`0x00B2FD50`、`GameManager` 相关函数都在游戏进程内。
+- 战网客户端通过 NativeDll 接管的是这一层的服务端地址和连接/中继，不是把游戏内的指令打包函数删掉。本机 `NativeDll.dll` 日志显示它把 `peerchat.gamespy.com` 等主机改写为 `*.ra3battle.cn`，并执行 `hooking socket connect()`、`patching peerchat / gpcm functions`、NAT 控制发送桥接和 relay 路由；NativeDll 自身的字符串也包含 GameSpy 主机名改写、NATNEG 和中继代码。
+- NativeDll 还会 Hook 一些游戏内部逻辑（日志中的 `patching desync_handler`、玩家队列路径等），但本次检查的补丁清单和字符串没有显示它替换 TheRecorder 的指令打包/通道 1 发送函数。即使它对底层 socket 或对局中继做了替换，`0x65E810` 仍是游戏把指令交给网络的入口。
+
+因此，对“让各端收到同一份副官操作”最有用的仍是 **TheRecorder 的通道 1 打包与发送层**，不是 GameSpy 的公网服务，也不是战网客户端的服务器地址。需要动态确认的一点是：战网 NativeDll 是否在 `0x65E810` 之后又对命令数据做了额外处理；这不会改变“游戏级发送入口就在这里”的结论，但会影响注入后是否还要做额外兼容。
+
 ## 对副官接入的直接含义
 
 1. **已有发送通道，不必新造网络协议。** 只要把要同步的副官操作做成合法的原生命令消息放进 humanQueue，TheRecorder 就会把它收入通道 1 的发送批次。具体命令种类可落在 `0x1f5..0x512` 内；现有 `dispatch` Hook 本来就在接收侧，可在所有客户端的 `dispatch` 之前截获它，而不是执行原版命令。
