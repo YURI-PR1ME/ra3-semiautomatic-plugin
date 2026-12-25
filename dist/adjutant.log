@@ -1,0 +1,11 @@
+
+================================================
+RA3 Adjutant v2.6-rc3 (steam-2012) loaded  (build Dec 19 2026 12:28:53)
+  control via adjutant_launcher.exe (shared memory)
+================================================
+control: online, version=31 pid=15700
+compat: phase=menu env=corona-3.259
+compat: phase=menu dispatcher=stock
+compat: phase=menu reason=ok production=1 tactics=1 handoff=1
+team-hook installed at 0x008931C0 (stub=0x15560000 tramp=0x15570000)
+selection: 18:47:33.147 mgr=03193EE0 local=0301CF50 count=0 objects=0 own=0

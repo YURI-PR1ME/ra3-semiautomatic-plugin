@@ -1,4 +1,4 @@
-// RA3 AI 副官 v2.6 兼容测试 2启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
+// RA3 AI 副官 v2.7 单文件启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
@@ -97,6 +97,8 @@ static int SeDebugAttr() {
 // ------------------------------------------------------------ control block
 #include "control.h"
 #include "launcher_state.h"
+#include "embedded_dlls.h"
+#include "version.h"
 
 static const wchar_t* kProcName = L"ra3_1.12.game";
 static HWND g_status = nullptr;
@@ -111,6 +113,7 @@ static DWORD g_pid = 0;
 static bool g_dllLoaded = false;
 static CtrlBlock g_last = {};
 static bool g_multipleGames = false;
+static HANDLE g_runtimeMap = nullptr;
 
 #ifndef PROCESS_QUERY_LIMITED_INFORMATION
 #define PROCESS_QUERY_LIMITED_INFORMATION 0x1000
@@ -245,10 +248,137 @@ static LONG DetectGameBuild(DWORD pid) {
     return cached;
 }
 
-static const char* DllNameForBuild(LONG build) {
-    if (build == BUILD_STEAM) return "adjutant.dll";
-    if (build == BUILD_RETAIL) return "adjutant_retail.dll";
+struct EmbeddedDll {
+    LONG build;
+    int resource;
+    const wchar_t* fileName;
+    const char* logName;
+};
+
+static const EmbeddedDll kEmbeddedDlls[] = {
+    {BUILD_STEAM, IDR_ADJUTANT_STEAM, L"adjutant.dll", "steam-2012"},
+    {BUILD_RETAIL, IDR_ADJUTANT_RETAIL, L"adjutant_retail.dll", "retail-2009"},
+};
+
+static const EmbeddedDll* FindEmbeddedDll(LONG build) {
+    for (const auto& dll : kEmbeddedDlls)
+        if (dll.build == build) return &dll;
     return nullptr;
+}
+
+// The launcher ships with both game-build DLLs in its resource section. Only
+// the matching one is written to %TEMP% for LoadLibrary; the distribution
+// itself stays a single EXE.
+static bool EnsureDirectory(const std::wstring& path) {
+    if (CreateDirectoryW(path.c_str(), nullptr)) return true;
+    return GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+static uint64_t PayloadHash(const unsigned char* data, DWORD size) {
+    uint64_t hash = 1469598103934665603ull;
+    for (DWORD i = 0; i < size; ++i) {
+        hash ^= data[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static bool FileMatches(const std::wstring& path, const unsigned char* data, DWORD size) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER actual = {};
+    bool ok = GetFileSizeEx(file, &actual) && actual.QuadPart == (LONGLONG)size;
+    unsigned char block[16384];
+    DWORD offset = 0;
+    while (ok && offset < size) {
+        const DWORD want = (size - offset < sizeof(block)) ? size - offset : sizeof(block);
+        DWORD got = 0;
+        ok = ReadFile(file, block, want, &got, nullptr) && got == want &&
+             std::memcmp(block, data + offset, want) == 0;
+        offset += got;
+    }
+    CloseHandle(file);
+    return ok && offset == size;
+}
+
+static bool ExtractEmbeddedDll(const EmbeddedDll& dll, std::wstring& outPath) {
+    HMODULE self = GetModuleHandleW(nullptr);
+    HRSRC res = FindResourceW(self, MAKEINTRESOURCEW(dll.resource),
+                              MAKEINTRESOURCEW(10)); // RT_RCDATA
+    if (!res) {
+        LogLine("extract: resource %d missing", dll.resource);
+        return false;
+    }
+    DWORD size = SizeofResource(self, res);
+    HGLOBAL loaded = LoadResource(self, res);
+    const unsigned char* data = static_cast<const unsigned char*>(
+        loaded ? LockResource(loaded) : nullptr);
+    if (!data || !size) {
+        LogLine("extract: resource %d unreadable", dll.resource);
+        return false;
+    }
+
+    wchar_t temp[MAX_PATH] = {0};
+    const DWORD tempLength = GetTempPathW(MAX_PATH, temp);
+    if (!tempLength || tempLength >= MAX_PATH) {
+        LogLine("extract: temp directory unavailable err=%lu",
+                (unsigned long)GetLastError());
+        return false;
+    }
+    std::wstring base(temp);
+    if (!base.empty() && base.back() != L'\\' && base.back() != L'/') base += L'\\';
+    wchar_t leaf[48] = {0};
+    swprintf(leaf, 48, L"RA3Adjutant-%016llX",
+             (unsigned long long)PayloadHash(data, size));
+    const std::wstring root = base + L"RA3Adjutant";
+    const std::wstring dir = root + L"\\" + leaf;
+    if (!EnsureDirectory(root) || !EnsureDirectory(dir)) {
+        LogLine("extract: directory %ls unavailable err=%lu", dir.c_str(),
+                (unsigned long)GetLastError());
+        return false;
+    }
+    outPath = dir + L"\\" + dll.fileName;
+    if (FileMatches(outPath, data, size)) return true;
+
+    HANDLE file = CreateFileW(outPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        LogLine("extract: create %ls failed err=%lu", outPath.c_str(),
+                (unsigned long)GetLastError());
+        return false;
+    }
+    DWORD written = 0;
+    bool ok = WriteFile(file, data, size, &written, nullptr) && written == size;
+    CloseHandle(file);
+    if (!ok) {
+        DeleteFileW(outPath.c_str());
+        LogLine("extract: write %ls failed err=%lu", outPath.c_str(),
+                (unsigned long)GetLastError());
+        return false;
+    }
+    LogLine("extract: %s resource=%d bytes=%lu", dll.logName, dll.resource,
+            (unsigned long)size);
+    return true;
+}
+
+static void PublishLauncherDirectory() {
+    wchar_t exe[MAX_PATH] = {0};
+    const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (!length || length >= MAX_PATH) {
+        LogLine("runtime: launcher path unavailable err=%lu",
+                (unsigned long)GetLastError());
+        return;
+    }
+    std::wstring dir(exe);
+    const size_t slash = dir.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return;
+    dir.resize(slash + 1);
+    g_runtimeMap = PublishRuntimeDirectory(dir.c_str());
+    if (!g_runtimeMap)
+        LogLine("runtime: log directory publish failed err=%lu",
+                (unsigned long)GetLastError());
 }
 
 // ------------------------------------------------------------------ helpers
@@ -340,12 +470,12 @@ static bool StatusFromGame(DWORD pid) {
 // Fallback injection when OpenProcess is denied: SetWindowsHookEx with a
 // WH_GETMESSAGE hook on the game's GUI thread makes Windows load this DLL
 // into the game (no OpenProcess / WriteProcessMemory needed).
-static bool InjectByHook(DWORD pid, const std::string& dllPath) {
+static bool InjectByHook(DWORD pid, const std::wstring& dllPath) {
     HWND hwnd = FindGameWindow(pid);
     if (!hwnd) { LogLine("hook: no game window pid=%lu", (unsigned long)pid); return false; }
     DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
     if (!tid) { LogLine("hook: no thread id"); return false; }
-    HMODULE hm = LoadLibraryA(dllPath.c_str());
+    HMODULE hm = LoadLibraryW(dllPath.c_str());
     if (!hm) {
         LogLine("hook: LoadLibrary failed err=%lu", (unsigned long)GetLastError());
         return false;
@@ -384,8 +514,8 @@ static bool InjectDll(bool quiet) {
         return false;
     }
     const LONG build = DetectGameBuild(pid);
-    const char* dllName = DllNameForBuild(build);
-    if (!dllName) {
+    const EmbeddedDll* dll = FindEmbeddedDll(build);
+    if (!dll) {
         LogLine("inject: pid=%lu unknown game build", (unsigned long)pid);
         if (!quiet) MessageBoxW(nullptr,
                     L"无法确认游戏是 Steam 1.12 还是零售 1.12，未加载副官。\r\n"
@@ -393,19 +523,17 @@ static bool InjectDll(bool quiet) {
                     L"RA3 AI 副官", MB_ICONERROR);
         return false;
     }
-    char exe[MAX_PATH] = {0};
-    GetModuleFileNameA(nullptr, exe, MAX_PATH);
-    std::string path(exe);
-    size_t pos = path.find_last_of('\\');
-    if (pos != std::string::npos) path = path.substr(0, pos + 1);
-    path += dllName;
-    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    std::wstring path;
+    if (!ExtractEmbeddedDll(*dll, path) ||
+        GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
         wchar_t mb[600];
-        swprintf(mb, 600, L"找不到 %hs", path.c_str());
+        swprintf(mb, 600,
+                 L"无法释放内置的 %ls 副官组件。\r\n请检查 %%TEMP%% 目录是否可写。",
+                 dll->fileName);
         if (!quiet) MessageBoxW(nullptr, mb, L"RA3 AI 副官", MB_ICONERROR);
         return false;
     }
-    LogLine("inject: pid=%lu build=%s dll=%s elevated=%d rid=0x%X seDebug=0x%X",
+    LogLine("inject: pid=%lu build=%s dll=%ls elevated=%d rid=0x%X seDebug=0x%X",
             (unsigned long)pid, build == BUILD_RETAIL ? "retail-2009" : "steam-2012",
             path.c_str(), IsElevated() ? 1 : 0,
             (unsigned)IntegrityRid(), (unsigned)SeDebugAttr());
@@ -427,7 +555,7 @@ static bool InjectDll(bool quiet) {
         if (!quiet) MessageBoxW(nullptr, buf, L"RA3 AI 副官", MB_ICONERROR);
         return false;
     }
-    size_t sz = path.size() + 1;
+    const size_t sz = (path.size() + 1) * sizeof(wchar_t);
     void* mem = VirtualAllocEx(hProc, nullptr, sz, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!mem) {
         LogLine("inject: VirtualAllocEx failed err=%lu", (unsigned long)GetLastError());
@@ -437,7 +565,7 @@ static bool InjectDll(bool quiet) {
     }
     WriteProcessMemory(hProc, mem, path.c_str(), sz, nullptr);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-    LPTHREAD_START_ROUTINE load = (LPTHREAD_START_ROUTINE)GetProcAddress(k32, "LoadLibraryA");
+    LPTHREAD_START_ROUTINE load = (LPTHREAD_START_ROUTINE)GetProcAddress(k32, "LoadLibraryW");
     HANDLE th = CreateRemoteThread(hProc, nullptr, 0, load, mem, 0, nullptr);
     if (!th) {
         LogLine("inject: CreateRemoteThread failed err=%lu", (unsigned long)GetLastError());
@@ -511,6 +639,7 @@ static void RefreshUi() {
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
             case SETUP_FAILED: result = L"副官未完整创建"; break;
             case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
+            case SETUP_OTHER_FACTION: result = L"检测到其他阵营真人，已取消本局副官"; break;
         }
     }
     wchar_t buf[640] = {};
@@ -679,7 +808,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
         // user declined UAC -> continue unelevated (injection will fail with a clear message)
     }
     TryEnableDebugPrivilege();
-    LogLine("start: elevated=%d rid=0x%X seDebug=0x%X", IsElevated() ? 1 : 0,
+    PublishLauncherDirectory();
+    LogLine("start: version=%s elevated=%d rid=0x%X seDebug=0x%X",
+            ADJUTANT_VERSION, IsElevated() ? 1 : 0,
             (unsigned)IntegrityRid(), (unsigned)SeDebugAttr());
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -691,7 +822,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-    L"RA3 AI 副官 2.6 RC2 · 战网兼容 · Steam / 分发版",
+    L"RA3 AI 副官 " ADJUTANT_VERSION_WIDE
+    L" · 单文件 · 战网兼容 · Steam / 分发版",
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);

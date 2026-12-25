@@ -8,7 +8,7 @@ $stream = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Re
 $reader = [IO.StreamReader]::new($stream)
 $run = $null
 $match = $null
-$outcomes = @('idle','starting','disabled','existing','unavailable','failed','ready','isolation-failed')
+$outcomes = @('idle','starting','disabled','existing','unavailable','failed','ready','isolation-failed','other-faction')
 try {
     while ($null -ne ($line = $reader.ReadLine())) {
         if ($line -match '^RA3 Adjutant v(\S+) \(([^)]+)\) loaded') {
@@ -43,7 +43,9 @@ try {
             if ([int]$Matches[1] -eq $match.Match) {
                 $match.Mode=if ($Matches[2] -eq '1') {'selected'} else {'full'}
             }
-        } elseif ($line -match '^setup: sequence=(\d+) outcome=([0-7])\b') {
+        } elseif ($line -match '^fairplay: blocked other faction\b') {
+            $match.Reason='other-faction'
+        } elseif ($line -match '^setup: sequence=(\d+) outcome=([0-8])\b') {
             if ([int]$Matches[1] -ne $match.Match) { continue }
             $match.Outcome=$outcomes[[int]$Matches[2]]
             if ($match.Outcome -eq 'ready') {

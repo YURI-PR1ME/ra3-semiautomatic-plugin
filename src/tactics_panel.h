@@ -100,7 +100,9 @@ static void draw(HDC dc) {
     }
     const wchar_t *hint=nullptr;
     wchar_t state[112]{};
-    if (g_ctrl && g_ctrl->state==SETUP_ISOLATION_FAILED) hint=L"本局副官已停用，单位和建筑均由玩家控制";
+    if (g_ctrl && (g_ctrl->state==SETUP_ISOLATION_FAILED ||
+                   g_ctrl->state==SETUP_OTHER_FACTION))
+        hint=L"本局副官已停用，单位和建筑均由玩家控制";
     else if (!g_ctrl || g_ctrl->state!=SETUP_READY) hint=L"进入已启用副官的遭遇战后可下令";
     else if (!snapshot) hint=L"战术指令未通过版本检查，原托管功能保持可用";
     else if (!live) hint=L"副官已暂停，X+A 恢复后可下令";

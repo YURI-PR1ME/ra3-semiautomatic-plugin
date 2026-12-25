@@ -1,8 +1,38 @@
-# RA3 副官 2.6 RC2 · 战网客户端共存测试
+# RA3 副官 2.7 · 单文件启动器 · 战网客户端共存测试与人类阵营检查
 
 基于 2.5.2。覆盖 Steam 和零售（分发版）1.12，各自支持原版与日冕 3.259 的版本识别。当前测试场景是在 RA3BattleNet 运行时进入单机遭遇战。创建成功只证明本地初始化通过，无法证明真人联机中的 AI 状态和指令能在每台电脑上一致执行。
 
-## 本次改动
+## 2.7 改动
+
+- 版本号统一为 **2.7**；启动器标题、游戏面板和副官日志都读取 [src/version.h](src/version.h)。游戏内功能沿用 2.6 RC3。
+- 交付形式改为单个 [adjutant_launcher.exe](dist/adjutant_launcher.exe)。Steam 1.12 和零售 1.12 的两份副官 DLL 作为资源内嵌进启动器，编译输出不再需要携带独立的 `adjutant.dll` 和 `adjutant_retail.dll`。
+- 注入时启动器只把与目标游戏构建匹配的那一份内嵌组件释放到 `%TEMP%`，再按原来的 PE 时间戳选择流程加载。
+- 构建脚本加入资源编译步骤，并在刷新 `build/dist` 和 `dist` 时清理旧的独立 DLL。
+
+## 2.7 验证状态
+
+- 2026-12-25 从源码完整构建通过；Steam 1.12 和零售 1.12 各 10 个离线测试程序全部通过。
+- 已核对最终 `adjutant_launcher.exe` 内嵌的两份组件都是有效的 32 位 PE，均包含 `AdjHookProc` 导出；资源释放和“日志写回启动器目录”两项已单独验证。
+- 2.7 只调整版本号和单文件交付方式，没有修改游戏内的战术、托管、生产或人类阵营检查逻辑；未在真实游戏中重新执行注入测试。
+
+## 单文件交付
+
+当前 `dist` 只需要保留一个 [adjutant_launcher.exe](dist/adjutant_launcher.exe)。Steam 1.12 和零售 1.12 的两份副官 DLL 已作为资源内置于启动器，不再需要同时携带 `adjutant.dll` 和 `adjutant_retail.dll`。注入时启动器只把与游戏构建匹配的那一份释放到 `%TEMP%\RA3Adjutant\RA3Adjutant-<内容哈希>\`，再加载进游戏。
+
+副官日志仍写回启动器所在目录的 `adjutant.log`（由启动器在注入前发布的日志目录）；只有该目录不可写时，才回退到 `%TEMP%\ra3_adjutant.log`。
+
+## 人类阵营检查（反作弊，2.6 RC3 引入）
+
+每局开局、在创建副官和安装指令钩子之前，会检查本局的活跃真人玩家。这是客户端本局的启用门槛，不会卸载已注入的 DLL。
+
+- 从游戏玩家列表读取其他玩家；跳过槽位 0/1（引擎的中立/平民玩家），并跳过带 AI 类型或 AIPlayer 的电脑玩家。
+- 真人的阵营按玩家模板（PlayerTemplate，原版对应盟军/苏联/旭日）比较，不读取颜色或队伍。因此同阵营但不同颜色或不同队伍仍允许加载。
+- 只要有一名其他活跃真人使用不同的玩家模板，本局就不创建副官，启动器和面板显示“检测到其他阵营真人”，日志写 `fairplay: blocked other faction ...`。
+- 单人局中不同阵营的 AI 不会触发；同阵营真人按上述规则允许。
+- 这是本地客户端限制，不是服务器级反作弊；修改后的 DLL 或启动器可以绕过。它只负责让正常流程不在不符合条件的对局里创建本局副官。
+- 检查发生在开局阶段。启动器在菜单阶段已经注入的 DLL 不会因此卸载；游戏本身继续正常运行，只是本局没有副官。
+
+## 2.6 RC2 改动
 
 - 主菜单与每局开局分开记录。启动器、游戏面板和日志都能区分玩家归属、玩家队列、AI 队列、指令分发和接收组失败。
 - 玩家和 AI 各自保留原有的指令接收方。只有与已核实的战网组件匹配，且两条队列能区分时，才允许这对接收方。每次开局均重新检查，拒绝无法确认的组件、混合来源以及递归调用。原版与日冕各自的分发和选组校验仍然保留。
@@ -11,7 +41,7 @@
 - 保留五个战术按钮、建筑出兵归属继承和指定托管收回。没有第二条产线的显示、遮挡或热键限制。
 - 可在项目根目录运行 `.\Get-MatchReport.ps1 | Format-List` 查看逐局记录，或用 `-LogPath` 指定副官日志。脚本只读文本。旧版没有记录的原因显示为 unreported。
 
-## 2.6 验证记录
+## 2.6 RC2 验证记录（历史）
 
 | 战网运行时的单机遭遇战 | Steam 1.12 | 零售 / 分发版 1.12 |
 | --- | --- | --- |
@@ -20,13 +50,25 @@
 
 Steam 原版第二局的 1665 号生产建筑受 AI 托管，随后生产的 6 个单位均有归属 AI 的记录。日冕全局托管一局有 56 条非空 AI 接收组样本、18 条生产放行记录。在日冕指定托管一局中，1693 号生产建筑托管给了 AI，日志确认至少 6 个新单位继承该归属。没有测试真人房间、联机战役、回放或多端同步。
 
-交付包沿用这次 RC2 的两份 DLL。启动器另外加入防止旧游戏退出时重复尝试加载的保护，覆盖状态通道消失、短暂出现两个进程、切换新进程的情况。该保护只做了离线测试。先前的单机实测使用加入这项保护前的启动器。
+RC2 当时的交付包为两份 DLL；2.7 单文件版已将两份 DLL 内置于启动器。启动器另外加入防止旧游戏退出时重复尝试加载的保护，覆盖状态通道消失、短暂出现两个进程、切换新进程的情况。该保护只做了离线测试。先前的单机实测使用加入这项保护前的启动器。
 
 2026-12-19，Steam 1.12 和零售 1.12 各运行 10 个离线测试程序。两套均通过。测试读取两份游戏文件，覆盖原版和日冕入口、两条队列的独立性、战网组件文件匹配、旧接收方保留、连续开局、未知接收方拒绝、单位移交、建筑归属继承和战术按钮鼠标穿透。测试使用的游戏文件见下方版本表。
 
 战网启动后的 Steam 原版单机遭遇战中，2.5.2 和预览版都在开局停止。兼容测试 1 确认玩家队列的接收方发生变化，随后检测到 AI 队列也发生变化。RC2 保留两条路径，记录到 player-route=ok、ai-route=ra3bn、production=1 和 outcome=6。手控一名单位后，连续五条玩家指令的接收者都是 1677，期间 AI 独立指挥了 1675、1682、1685。收回与交还各成功一次。此记录只验证这段操作。
 
 逐局报告的 Samples 列表示日志抽样数。生产放行表示插件允许该订单，最终是否结算由游戏决定。结束时若负责任务移交的模块未发出清理记录，Ended 仍可能为 False。
+
+## 2.6 RC3 验证状态（历史）
+
+- 离线测试仍为 Steam 和零售各 10 个程序，两套通过（2026-12-19）。`delegation_test` 新增人类阵营检查用例，覆盖同阵营、不同阵营、AI 类型、AIPlayer、保留槽位和未知模板，并读取两份游戏文件核对 `Player::createAI` 写入 `Player+0x2C` 的指令。
+- **真人联机房间尚未验证。** 检查依赖 `Player+0x2C` 作为人类类型、`Player+0x10` 作为 PlayerTemplate、`Player+0x8C` 作为 AIPlayer。开局日志会输出本地玩家模板和其他真人候选，便于在真实房间确认这些字段；如果日志显示 `fairplay: local template unavailable` 或候选列表不符合预期，应先保留日志再判断。
+- 本检查在每局开局时执行，只阻止本局副官创建。它不是服务器反作弊，也不能卸载已经注入的 DLL。
+
+**联机验证（尚未执行）：**
+
+- 两名真人选择同一阵营，但颜色或队伍不同：本局应正常创建副官，日志列出 `fairplay: human ... same=1`，不应出现 `fairplay: blocked`。
+- 两名真人选择不同阵营：本局不应创建副官；启动器/面板应显示“检测到其他阵营真人”，日志应出现 `fairplay: blocked` 和 `setup ... outcome=8`。
+- 其他位置只有不同阵营的 AI、本地玩家为真人：不应触发停用；不同阵营的 AI 只影响游戏，不影响副官创建。
 
 ## 2.5.2 基线
 
@@ -38,16 +80,16 @@ Steam 原版第二局的 1665 号生产建筑受 AI 托管，随后生产的 6 �
 
 2.4 在 2.3 的基础上加入了对**零售 / 学习版 1.12** 游戏文件的支持。它同时支持两份官方 1.12 可执行文件：
 
-- Steam 1.12：TimeDateStamp `0x50185C01`，使用 `adjutant.dll`；
-- 零售 1.12：TimeDateStamp `0x4A53BB67`，使用 `adjutant_retail.dll`。
+- Steam 1.12：TimeDateStamp `0x50185C01`，使用内置的 `adjutant.dll`；
+- 零售 1.12：TimeDateStamp `0x4A53BB67`，使用内置的 `adjutant_retail.dll`。
 
-这两份 1.12 的 FileVersion 都是 `1.12.3444.25830`，但函数和数据地址不同。2.5.2 继续用同一份源码按两份构建配置分别编译，启动器读取游戏进程的 PE 时间戳，自动注入对应的 DLL。DLL 内仍按启动参数区分原版和日冕 3.259；权限、编队、生产、战术面板和快捷键均沿用 2.1/2.2 的实现。
+这两份 1.12 的 FileVersion 都是 `1.12.3444.25830`，但函数和数据地址不同。2.5.2 继续用同一份源码按两份构建配置分别编译，启动器读取游戏进程的 PE 时间戳，自动释放并注入内置的对应组件。DLL 内仍按启动参数区分原版和日冕 3.259；权限、编队、生产、战术面板和快捷键均沿用 2.1/2.2 的实现。
 
 ## 自动识别
 
 | 识别项 | 依据 | 结果 |
 | --- | --- | --- |
-| 游戏构建 | 游戏进程可执行文件的 PE TimeDateStamp | `0x50185C01` → Steam 1.12 / `adjutant.dll`；`0x4A53BB67` → 零售 1.12 / `adjutant_retail.dll` |
+| 游戏构建 | 游戏进程可执行文件的 PE TimeDateStamp | `0x50185C01` → Steam 1.12 / 内置 `adjutant.dll`；`0x4A53BB67` → 零售 1.12 / 内置 `adjutant_retail.dll` |
 | 运行模式 | 游戏进程命令行 | 没有 `-modConfig` → 原版；`-modConfig ...corona_3.259.skudef` → 日冕 3.259 |
 | 其他、重复或无法解析的 `-modConfig` | 命令行 | 拒绝启用，按未确认运行环境处理 |
 
@@ -58,16 +100,18 @@ Steam 原版第二局的 1665 号生产建筑受 AI 托管，随后生产的 6 �
 | Steam 1.12（本机 Steam） | `0x50185C01` | 9,402,416 | `1CC9A1D6D5455FD2566B187EAA18E97D66C8E96A83DFEBBB90E122EC05B6F78D` |
 | 零售 1.12（测试用） | `0x4A53BB67` | 9,306,112 | `BBB20686222678209DD16F11FBD8F2025072FE3F2D851EECEFD83639C5AEC0FD` |
 
-DLL 不只看时间戳，还会核对大量函数、数据地址和机器码签名。学习版整合包如果修改过 `Data\ra3_1.12.game` 本身，仍可能被拒绝；需要确认文件没有脱离上述构建。启动器只负责按 PE 时间戳选择 DLL，最终校验在 DLL 内完成。
+DLL 不只看时间戳，还会核对大量函数、数据地址和机器码签名。学习版整合包如果修改过 `Data\ra3_1.12.game` 本身，仍可能被拒绝；需要确认文件没有脱离上述构建。启动器只负责按 PE 时间戳选择内置组件，最终校验在 DLL 内完成。
 
 ## 运行
 
-1. 退出旧版副官和已加载旧版的游戏。保留本目录 dist 中同一套启动器、adjutant.dll 和 adjutant_retail.dll。
+1. 退出旧版副官和已加载旧版的游戏。dist 目录只需要保留 [adjutant_launcher.exe](dist/adjutant_launcher.exe)（两份 DLL 已内置）。
 2. 从 Steam 或学习版/零售客户端启动游戏，进入主菜单。打开本目录的 [启动器](dist/adjutant_launcher.exe)。启动器会显示识别到的构建（`Steam 1.12` 或 `零售 1.12`）。
-3. 原版：进入主菜单后会自动加载对应的 DLL，也可以手动点击「① 加载副官」。日冕：沿用 2.2 验证过的时机，进入主菜单后点击「① 加载副官」。
+3. 原版：进入主菜单后会自动加载内置的对应组件，也可以手动点击「① 加载副官」。日冕：沿用 2.2 验证过的时机，进入主菜单后点击「① 加载副官」。
 4. 选择下局模式和难度，开始一局普通单机遭遇战。出现「副官已创建」后，按原方式选中单位或生产建筑，按 **Z+S** 托管、**Z+A** 收回、**X+A** 暂停或恢复。五个按钮以外的面板部分保持鼠标穿透。
 5. 两种发行版下如显示「仅托管指定单位」，请在该局手动控制建筑，只移交己方单位。
 6. 如显示指令分发、接收组、编队或玩家身份错误，本局不创建副官。保留 `dist/adjutant.log` 和 `dist/adjutant_launcher.log`。
+
+如本局有其他活跃真人与本地玩家使用不同阵营模板，副官不会创建；启动器显示「检测到其他阵营真人，已取消本局副官」，面板显示「检测到其他阵营真人，本局停用」。游戏本身继续运行。这时应保留日志，重点核对 `fairplay: local=...`、`fairplay: human ...` 和 `fairplay: blocked ...` 行。
 
 检测到多份 `ra3_1.12.game` 进程时，启动器不会自动选择，需要只保留一份游戏。启动器会请求管理员权限以便注入权限更高的进程。
 
@@ -158,12 +202,13 @@ Steam / EA App 官方最新版本是 1.13，本版仍只支持 1.12。Steam 玩�
 
 ## 日志与失败提示
 
-通信通道版本为 **30**。请使用本目录的启动器和两个 DLL。
+通信通道版本为 **31**。请只使用本目录的单个启动器（两份 DLL 已内置）。
 
 - 副官日志记录 steam-2012 或 retail-2009、stock-1.12 或 corona-3.259、当前对局编号与结果。phase=menu 只对应主菜单，phase=match 对应实际开局。
-- 启动器日志 `dist/adjutant_launcher.log` 会写 `detect: pid=... edition=...`（启动模式）、`build: pid=... steam-2012/retail-2009/unknown`（可执行文件构建）、`inject: pid=... build=... dll=...`，以及自动加载或等待手动加载的记录。
+- 启动器日志 `dist/adjutant_launcher.log` 会写 `detect: pid=... edition=...`（启动模式）、`build: pid=... steam-2012/retail-2009/unknown`（可执行文件构建）、`extract: ...`（从启动器释放内置组件到临时目录）、`inject: pid=... build=... dll=...`，以及自动加载或等待手动加载的记录。
 - 生产归属继承安装成功会写 `orders: auto inheritance hook installed`。每个自动归属的单位写 `handoff: born ai/player unit=... producer=... team=... transfer=...`，随后换队写 `handoff: call ...` 和 `handoff: return ...`。如果生产完成通知的调用点不匹配，会写 `orders: production notification site changed, auto inheritance disabled`；此时核心副官仍运行，但归属继承不启用。
 - 指定托管下 Z+A 主动收回单位时会写 `handoff: recall selected=... moved=... failed=...`；X+S 全部收回写 `handoff: recalled all delegated units count=... moved=... failed=...`。如果日志里 `take` 的 `changed` 为 0 但 `moved` 增加，说明这些单位原来不在副官名单里，但仍被移回了玩家队。
+- 开局阵营检查写 `fairplay: local=... template=... otherHumans=...`，以及前 8 名其他真人的 `fairplay: human index=... template=... same=...`。命中不同阵营时写 `fairplay: blocked other faction index=... template=...`，setup 结果为 outcome=8。`fairplay: local template unavailable` 表示本地玩家模板为空，检查被跳过；`fairplay: player list unavailable` 表示玩家列表不可读。
 - human-queue 表示无法确认玩家队列引用，human-route 表示无法确认玩家队列的接收方，queue-identity 表示玩家和 AI 队列无法区分，ai-route 表示 AI 队列的接收方不受支持。ai-queue 表示 AI 队列的其他检查未通过。
 - 日志中的 native=human-route 表示战网接管了玩家队列时，原来的检查单独执行会失败。请同时查看 player-route、ai-route 和开局结果。player-route=ok、ai-route=ra3bn 且 outcome=6 才表示这次开局采用了战网的 AI 处理路径并成功创建副官。
 - 启动参数不是无 `-modConfig`，也不是 `corona_3.259.skudef` 时，日志写 `compat: phase=menu env=unsupported reason=mod`，启动器显示「未确认运行环境（仅支持原版 1.12 与日冕 3.259）」。
@@ -178,6 +223,7 @@ Steam / EA App 官方最新版本是 1.13，本版仍只支持 1.12。Steam 玩�
 | selection、player-group、team-data、ai-selection、team-select | 选择、编队相关检查未通过 |
 | resolver、group-list、commands、connection | 对象解析、组装接收名单、移动与停止或隔离初始化失败 |
 | production | 生产接口不兼容，本局只允许指定单位托管 |
+| other-faction（setup outcome=8） | 检测到其他活跃真人与本地玩家阵营模板不同，本局未创建副官 |
 
 日志目录不可写时副官日志回退到 `%TEMP%\ra3_adjutant.log`。查看历史日冕运行可使用 [Get-CoronaHistory.ps1](Get-CoronaHistory.ps1)，它只读文本日志，不启动游戏。
 
@@ -209,6 +255,6 @@ Windows 下在本目录运行：
 .\src\build_win32.ps1 -CompilerDir <32 位 MinGW-w64 的 bin 目录> -GameFile <Steam ra3_1.12.game> -RetailGameFile <零售 ra3_1.12.game>
 ```
 
-脚本分别编译两份游戏的测试，生成 Steam 和零售版的 DLL 及公用启动器，写入 build/dist 和 dist。未传入游戏文件时会跳过对应发行版的文件测试。设置环境变量 RA3_TEST_CONTENT 指向本机已安装的战网 NativeDll.dll 时，还会验证已知发行文件的 SHA-256。
+脚本分别编译两份游戏的测试和两份副官 DLL，用 `windres` 把两份 DLL 作为资源嵌入公用启动器，然后只把一个 `adjutant_launcher.exe` 写入 build/dist 和 dist，并移除旧的独立 DLL。`CompilerDir` 中需要有 `i686-w64-mingw32-g++.exe` 和 `windres`（或 `i686-w64-mingw32-windres`）。未传入游戏文件时会跳过对应发行版的文件测试。设置环境变量 RA3_TEST_CONTENT 指向本机已安装的战网 NativeDll.dll 时，还会验证已知发行文件的 SHA-256。
 
 技术细节见[选择与控制权移交笔记](selection-notes.md)。感谢与借鉴说明见 [CREDITS.md](CREDITS.md)。

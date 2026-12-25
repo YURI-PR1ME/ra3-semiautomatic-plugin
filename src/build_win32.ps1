@@ -1,4 +1,5 @@
-# Build both 1.12 profiles and refresh dist\. Do not replace DLLs while the
+# Build both 1.12 DLL profiles, embed them into the launcher, and refresh
+# dist\. The distributed result is a single EXE. Do not replace it while the
 # game is running. Pass -GameFile for Steam 1.12 and -RetailGameFile for the
 # retail 1.12 executable to run the read-only game image checks.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "")
@@ -11,6 +12,10 @@ if (!$CompilerDir) {
     else { $CompilerDir = Join-Path (Split-Path -Parent $root) "toolchain\mingw\mingw32\bin" }
 }
 $gxx = (Get-Item -LiteralPath (Join-Path $CompilerDir $name)).FullName
+$windres = @(
+    (Join-Path $CompilerDir "i686-w64-mingw32-windres.exe"),
+    (Join-Path $CompilerDir "windres.exe")
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $out = Join-Path $root "build\dist"
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $tempBase = Join-Path $env:LOCALAPPDATA "Temp\Low"
@@ -19,6 +24,7 @@ $work = Join-Path $tempBase ("RA3Adjutant_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $work | Out-Null
 $old = @($env:TEMP, $env:TMP, $env:TMPDIR, $env:Path)
 try {
+    if (!$windres) { throw "windres.exe not found in $CompilerDir" }
     $env:TMP = $env:TEMP = $env:TMPDIR = $work
     $env:Path = "$CompilerDir;$env:Path"
     $flags = @("-m32", "-std=gnu++17", "-O1", "-static")
@@ -53,7 +59,18 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Steam DLL build failed" }
     & $gxx @flags -DRA3_BUILD_RETAIL=1 -shared (Join-Path $PSScriptRoot "adjutant_test.cpp") -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Retail DLL build failed" }
-    & $gxx @flags -mwindows (Join-Path $PSScriptRoot "adjutant_launcher.cpp") -o $exe -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
+    $resource = Join-Path $work "embedded_payloads.rc"
+    $resourceObject = Join-Path $work "embedded_payloads.o"
+    $rcText = @"
+#include <windows.h>
+#include "embedded_dlls.h"
+IDR_ADJUTANT_STEAM RCDATA "$($dllSteam.Replace('\', '/'))"
+IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
+"@
+    [IO.File]::WriteAllText($resource, $rcText, [Text.Encoding]::ASCII)
+    & $windres --include-dir $PSScriptRoot --input $resource --output $resourceObject --target pe-i386
+    if ($LASTEXITCODE -ne 0) { throw "Embedded resource compile failed" }
+    & $gxx @flags -mwindows (Join-Path $PSScriptRoot "adjutant_launcher.cpp") $resourceObject -o $exe -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
     if ($LASTEXITCODE -ne 0) { throw "Launcher build failed" }
     foreach ($f in @($dllSteam, $dllRetail, $exe)) {
         $bytes = [IO.File]::ReadAllBytes($f)
@@ -62,14 +79,21 @@ try {
             throw "Expected a 32-bit PE file: $f"
         }
     }
-    Copy-Item -LiteralPath $dllSteam,$dllRetail,$exe -Destination $out -Force
+    Copy-Item -LiteralPath $exe -Destination $out -Force
     $distDir = Join-Path $root "dist"
     New-Item -ItemType Directory -Path $distDir -Force | Out-Null
-    Copy-Item -LiteralPath $dllSteam,$dllRetail,$exe -Destination $distDir -Force
-    Write-Host "32-bit builds ready in $out and $distDir"
+    Copy-Item -LiteralPath $exe -Destination $distDir -Force
+    foreach ($dir in @($out, $distDir)) {
+        foreach ($stale in @("adjutant.dll", "adjutant_retail.dll")) {
+            $stalePath = Join-Path $dir $stale
+            if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
+        }
+    }
+    Write-Host "Single-file 32-bit launcher ready in $out and $distDir"
 } finally {
     $env:TEMP, $env:TMP, $env:TMPDIR, $env:Path = $old
-    $leaves = @("adjutant.dll", "adjutant_retail.dll", "adjutant_launcher.exe")
+    $leaves = @("adjutant.dll", "adjutant_retail.dll", "adjutant_launcher.exe",
+                "embedded_payloads.rc", "embedded_payloads.o")
     foreach ($profile in @("steam", "retail")) {
         foreach ($case in @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                             "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",

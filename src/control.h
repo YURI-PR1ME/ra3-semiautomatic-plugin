@@ -3,7 +3,7 @@
 #include <cstring>
 #include "corona.h"
 
-// RA3 AI 副官 v2.6 兼容测试 2（Steam / 零售 1.12，原版 / 日冕自动识别）
+// RA3 AI 副官 v2.7（Steam / 零售 1.12，原版 / 日冕自动识别）
 //
 // The test uses its own name and never touches the game's channel.
 #ifdef EXIT_TEST
@@ -15,9 +15,10 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-    STATUS_VERSION = 30,
+    STATUS_VERSION = 31,
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
-    SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
+    SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
+    SETUP_OTHER_FACTION
 };
 
 // Runtime environment detected by the DLL from the game's command line.
@@ -176,4 +177,58 @@ static inline const wchar_t* BuildName(LONG build) {
         case BUILD_RETAIL: return L"零售 1.12";
         default:           return L"未确认构建";
     }
+}
+
+// ------------------------------------------------------- launcher directory
+// The one-file launcher publishes its own directory before injecting a built-in
+// DLL, so the DLL log stays beside the launcher instead of in %TEMP%. This is
+// optional: without the mapping the DLL keeps logging next to its module.
+static constexpr wchar_t kRuntimeShareName[] = L"Local\\RA3AdjutantRuntime";
+enum : LONG { RUNTIME_SHARE_MAGIC = 0x52413352, RUNTIME_SHARE_VERSION = 1 };
+enum : LONG { RUNTIME_DIRECTORY_CHARS = 260 };
+struct RuntimeShare {
+    volatile LONG magic, version, chars;
+    wchar_t directory[RUNTIME_DIRECTORY_CHARS];
+};
+
+// The caller keeps the returned mapping handle open until the launcher exits.
+static inline HANDLE PublishRuntimeDirectory(const wchar_t* directory) {
+    HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+                                  0, sizeof(RuntimeShare), kRuntimeShareName);
+    if (!h) return nullptr;
+    RuntimeShare* share = static_cast<RuntimeShare*>(
+        MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(RuntimeShare)));
+    if (!share) { CloseHandle(h); return nullptr; }
+    size_t n = 0;
+    if (directory) {
+        while (n + 1 < RUNTIME_DIRECTORY_CHARS && directory[n]) ++n;
+        if (n) std::memcpy(share->directory, directory, n * sizeof(wchar_t));
+    }
+    share->directory[n] = 0;
+    InterlockedExchange(&share->chars, (LONG)n);
+    InterlockedExchange(&share->version, RUNTIME_SHARE_VERSION);
+    InterlockedExchange(&share->magic, RUNTIME_SHARE_MAGIC);
+    UnmapViewOfFile(share);
+    return h;
+}
+
+static inline bool ReadRuntimeDirectory(wchar_t* out, size_t capacity) {
+    if (!out || capacity < 2) return false;
+    HANDLE h = OpenFileMappingW(FILE_MAP_READ, FALSE, kRuntimeShareName);
+    if (!h) return false;
+    const RuntimeShare* share = static_cast<const RuntimeShare*>(
+        MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(RuntimeShare)));
+    bool ok = false;
+    if (share && share->magic == RUNTIME_SHARE_MAGIC &&
+        share->version == RUNTIME_SHARE_VERSION) {
+        const LONG n = share->chars;
+        if (n > 0 && static_cast<size_t>(n) < capacity) {
+            std::memcpy(out, share->directory, static_cast<size_t>(n) * sizeof(wchar_t));
+            out[n] = 0;
+            ok = true;
+        }
+    }
+    if (share) UnmapViewOfFile(share);
+    CloseHandle(h);
+    return ok;
 }

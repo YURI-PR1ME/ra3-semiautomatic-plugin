@@ -11,14 +11,23 @@ cxx() {
     "${ZIG:-zig}" c++ -target x86-windows-gnu -std=c++17 -O1 -Wno-date-time \
         -fno-exceptions -fno-rtti -s -Wall -Wextra "$@"
 }
-cxx -shared src/adjutant_test.cpp src/exports.def -o build/dist/adjutant.dll \
+payload="$(mktemp -d)"
+trap 'rm -rf "$payload"' EXIT
+cxx -shared src/adjutant_test.cpp src/exports.def -o "$payload/adjutant.dll" \
     -lkernel32 -luser32 -lgdi32
-cxx -shared -DRA3_BUILD_RETAIL=1 src/adjutant_test.cpp src/exports.def -o build/dist/adjutant_retail.dll \
+cxx -shared -DRA3_BUILD_RETAIL=1 src/adjutant_test.cpp src/exports.def -o "$payload/adjutant_retail.dll" \
     -lkernel32 -luser32 -lgdi32
-cxx -Wl,--subsystem,windows src/adjutant_launcher.cpp -o build/dist/adjutant_launcher.exe \
+cat > "$payload/embedded_payloads.rc" <<EOF
+#include <windows.h>
+#include "embedded_dlls.h"
+IDR_ADJUTANT_STEAM RCDATA "$payload/adjutant.dll"
+IDR_ADJUTANT_RETAIL RCDATA "$payload/adjutant_retail.dll"
+EOF
+"${ZIG:-zig}" rc /:output-format coff /:target x86 /i src \
+    /fo "$payload/embedded_payloads.o" "$payload/embedded_payloads.rc"
+cxx -Wl,--subsystem,windows src/adjutant_launcher.cpp "$payload/embedded_payloads.o" \
+    -o build/dist/adjutant_launcher.exe \
     -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
-objdump -p build/dist/adjutant.dll > build/pe-info.txt
-grep -E ' AdjHookProc$' build/pe-info.txt
-objdump -p build/dist/adjutant_retail.dll > build/pe-info-retail.txt
-grep -E ' AdjHookProc$' build/pe-info-retail.txt
-file build/dist/adjutant.dll build/dist/adjutant_retail.dll build/dist/adjutant_launcher.exe
+rm -f build/dist/adjutant.dll build/dist/adjutant_retail.dll
+objdump -h build/dist/adjutant_launcher.exe | grep -E '\.rsrc' >/dev/null
+file build/dist/adjutant_launcher.exe
