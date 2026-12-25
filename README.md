@@ -8,7 +8,7 @@
 
 - 构建：在 [src/build_win32.ps1](src/build_win32.ps1) 的构建命令后加 `-LinkProbe`；产物为 `build\linkprobe\adjutant_launcher.exe`，不会覆盖正式版 `dist\`。
 - 使用：先完全退出游戏（若已加载正式版副官也必须重开），再用测试启动器进入战网多人对局。测试版不读取“下局启用”开关，相关控件已禁用。
-- 结果：游戏内面板显示采集/通道1/发送/接收计数，`adjutant.log` 中搜索 `link-probe:`。地址、探针位置和判定方法见 [command-channel-notes.md](command-channel-notes.md)。
+- 结果：游戏内面板显示采集/通道1/发送/接收计数，在与测试启动器同目录的 `adjutant.log` 中搜索 `link-probe:`。地址、探针位置和判定方法见 [command-channel-notes.md](command-channel-notes.md)。
 - 本次构建通过；Steam 1.12 和零售 1.12 各 11 个离线测试全部通过，其中 [tests/link_probe_test.cpp](tests/link_probe_test.cpp) 核对了两份 1.12 游戏文件里的五个探针调用点。测试版尚未进行真实联机验证。
 
 ## 2.7.1 改动
