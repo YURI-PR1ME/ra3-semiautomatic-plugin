@@ -9,3 +9,140 @@ compat: phase=menu dispatcher=stock
 compat: phase=menu reason=ok production=1 tactics=1 handoff=1
 team-hook installed at 0x008931C0 (stub=0x15560000 tramp=0x15570000)
 selection: 18:47:33.147 mgr=03193EE0 local=0301CF50 count=0 objects=0 own=0
+
+================================================
+RA3 Adjutant v2.7.1 (steam-2012) loaded  (build Dec 25 2026 20:02:33)
+  control via adjutant_launcher.exe (shared memory)
+================================================
+control: online, version=32 pid=17584
+compat: phase=menu env=corona-3.259
+compat: phase=menu dispatcher=stock
+compat: phase=menu reason=ok production=1 tactics=1 handoff=1
+team-hook installed at 0x008931C0 (stub=0x12E60000 tramp=0x12E70000)
+selection: 20:07:32.340 mgr=030B7EE0 local=02F40F50 count=0 objects=0 own=0
+compat: phase=match seq=1 env=corona-3.259
+compat: phase=match seq=1 client=none native=ok player-route=ok
+compat: phase=match seq=1 build=steam-2012 player=ok production=1
+orders: auto inheritance hook installed
+compat: phase=match seq=1 ai-route=game
+setup: sequence=1 outcome=1 thread=12400
+tactics: match=1 supported=1
+orders: ready match=1 localIndex=2 thread=12400 selectedOnly=1
+setup: sequence=1 outcome=6 thread=12400
+setup: createAI difficulty=2
+handoff: armed match=1 tid=12400
+handoff: game timer active tid=12400
+selection: 20:07:57.221 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+production: deny msg=207 producer=2885 product=80D4EA1E args=3 decoded=1
+orders: blocked ai msg=207 paused=0 delegated=0
+orders: dbg other-index msg=0741a8d8 kind=207 index=3 localIndex=2
+orders: dbg other-index msg=059972a0 kind=209 index=3 localIndex=2
+orders: dbg other-index msg=0599ea28 kind=207 index=4 localIndex=2
+orders: dbg other-index msg=057063a0 kind=209 index=4 localIndex=2
+orders: dbg other-index msg=05709880 kind=207 index=5 localIndex=2
+orders: dbg other-index msg=04c04c98 kind=209 index=5 localIndex=2
+orders: dbg other-index msg=0570cc28 kind=207 index=4 localIndex=2
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: dbg other-index msg=077e5c08 kind=24E index=3 localIndex=2
+orders: dbg other-index msg=077e64e0 kind=24E index=4 localIndex=2
+orders: dbg other-index msg=077e6950 kind=24E index=5 localIndex=2
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: dbg other-index msg=0411e7c8 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=0411ea78 kind=1FE index=5 localIndex=2
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+orders: blocked ai msg=24E paused=0 delegated=0
+production: deny msg=209 producer=2885 product=80D4EA1E args=5 decoded=1
+orders: dbg other-index msg=07713be0 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=07521300 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=0490e850 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=0771c018 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=057196d8 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=077e8890 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=07707978 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=07538580 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=072dc970 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=059a0078 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=05998110 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=072dcab0 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=057196d8 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=076f93a8 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=05708050 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=072d4d78 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=0751ffb8 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=057196d8 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=076f93a8 kind=205 index=3 localIndex=2
+orders: dbg other-index msg=0759e9c8 kind=205 index=3 localIndex=2
+orders: dbg other-index msg=0741b738 kind=207 index=3 localIndex=2
+orders: dbg other-index msg=0731f618 kind=209 index=3 localIndex=2
+orders: dbg other-index msg=077dc418 kind=209 index=4 localIndex=2
+orders: dbg other-index msg=0666bda0 kind=207 index=4 localIndex=2
+orders: dbg other-index msg=076e36a0 kind=1F5 index=5 localIndex=2
+orders: dbg other-index msg=07528d98 kind=1FE index=5 localIndex=2
+orders: dbg other-index msg=05731de8 kind=205 index=5 localIndex=2
+orders: dbg other-index msg=0666bda0 kind=207 index=5 localIndex=2
+production: deny msg=207 producer=2885 product=CF8D9F20 args=3 decoded=1
+production: deny msg=209 producer=2885 product=CF8D9F20 args=5 decoded=1
+selection: 20:08:15.973 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=2980 object=06814060 drawable=07E32880 team=04EBCEE0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+handoff: give selected=1 changed=1 skipped=0 failed=0 tracked=1 invalid=0
+handoff: producer=2980 role=factory control=ai
+orders: skipped shortcut side effect msg=21A
+handoff: tracked 1 -> 0
+selection: 20:08:19.598 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+selection: 20:08:20.841 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=3009 object=06814060 drawable=07E32880 team=04EBF6E0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+orders: skipped shortcut side effect msg=21A
+handoff: give selected=1 changed=1 skipped=0 failed=0 tracked=1 invalid=0
+handoff: producer=3009 role=factory control=ai
+selection: 20:08:21.971 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+selection: 20:08:23.842 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=3009 object=06814060 drawable=07E32880 team=04EBF6E0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+production: deny msg=207 producer=2962 product=C45AAEAB args=3 decoded=1
+handoff: give selected=1 changed=0 skipped=1 failed=0 tracked=1 invalid=0
+handoff: producer=3009 role=factory control=ai
+orders: skipped shortcut side effect msg=21A
+production: deny msg=207 producer=2885 product=C45AAEAB args=3 decoded=1
+selection: 20:08:31.214 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+production: deny msg=209 producer=2885 product=C45AAEAB args=5 decoded=1
+production: deny msg=209 producer=2962 product=C45AAEAB args=5 decoded=1
+selection: 20:08:38.962 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=3009 object=06814060 drawable=07E32880 team=04EBF6E0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+handoff: give selected=1 changed=0 skipped=1 failed=0 tracked=1 invalid=0
+handoff: producer=3009 role=factory control=ai
+orders: skipped shortcut side effect msg=21A
+handoff: take selected=1 changed=1 skipped=0 failed=0 tracked=0 invalid=0
+orders: skipped shortcut side effect msg=21A
+handoff: give selected=1 changed=1 skipped=0 failed=0 tracked=1 invalid=0
+handoff: producer=3009 role=factory control=ai
+selection: 20:08:44.088 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+production: deny msg=207 producer=2885 product=CF8D9F20 args=3 decoded=1
+selection: 20:08:45.218 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=3009 object=06814060 drawable=07E32880 team=04EBF6E0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+selection: 20:08:45.715 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+selection: 20:08:46.466 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=2962 object=065BC500 drawable=07E32480 team=04EBCEE0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+selection: 20:08:47.597 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+selection: 20:08:48.971 mgr=030B7EE0 local=02F43610 count=1 objects=1 own=1
+  #1 id=2885 object=06813B60 drawable=068A2480 team=04EBCEE0 owner=02F43610 vt=00C54BB0 back=1 selected=1
+handoff: give selected=1 changed=1 skipped=0 failed=0 tracked=2 invalid=0
+handoff: producer=2885 role=yard control=ai
+orders: skipped shortcut side effect msg=21A
+selection: 20:08:51.097 mgr=030B7EE0 local=02F43610 count=0 objects=0 own=0
+production: deny msg=207 producer=2962 product=D50C222E args=3 decoded=1
+selection: 20:09:04.340 mgr=030B7EE0 local=02F40F50 count=0 objects=0 own=0
+handoff: match ended, cleared

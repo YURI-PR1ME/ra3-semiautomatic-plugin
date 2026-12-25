@@ -1,28 +1,5 @@
 # 选择与控制权移交笔记
 
-## 2.6 RC3 人类阵营检查
-
-2.6 RC3 在每局 `TeamSetup` 入口、创建本地 AI 之前增加本局启用门槛：除本地玩家外，如果还有活跃真人使用不同的阵营模板，就不创建本局副官。检查不使用颜色或队伍字段。它只阻止本局副官创建，不卸载已注入的 DLL。
-
-数据来源与字段：
-
-- 玩家列表来自 `ThePlayerList` 全局；本地玩家是 `list+0x28`，20 个玩家指针从 `list+0x30` 开始，玩家编号在 `Player+0x20`。本地玩家日志中编号为 2；槽位 0/1 是中立/平民，检查跳过编号小于 2 的玩家。
-- `Player+0x2C` 是玩家类型。`Player::createAI` 会把 AI 类型写入该字段（两份游戏文件的 `createAI+0x10` 都核对为 `89 7E 2C`）；Steam 1.12 的 `0x877520` 会查找第一个 `+0x2C == 0` 的玩家，供 `<This Player>` 一类脚本筛选器使用；`0x87A250` 的玩家位图也只纳入 `+0x2C == 0` 且模板类型为 1 的玩家。检查据此把 `0` 当作人类，并把 `Player+0x8C` 非空的玩家排除。
-- `Player+0x10` 是 `PlayerTemplate*`。Steam 1.12 的玩家初始化函数 `0x8941A0` 从 `playerFaction` 经 PlayerTemplateStore `0x8803B0` 取得模板，再调用 `0x893650`（该函数把参数写到 `+0x10`）。比较的是这个模板指针，而不是 `Player+0x24/+0x28`（这两个值由模板的 `+4/+8` 复制而来），也不是颜色/队伍。
-- 检查跳过本地玩家、编号 0/1、`Player+0x2C != 0`、`Player+0x8C != 0`、以及模板为空的真人候选。任何剩余真人候选的模板指针与本地不同，就判定为不同阵营。模板为空只记录，不单独作为拦截依据。
-
-执行位置与失败行为：
-
-- `adjutant_test.cpp` 的 `StartMatch` 在 `CheckLocalPlayer` 通过后执行检查，早于 `battle::client.refresh`、`orders::playerRoute`、`orders::connectStatus` 和 `CreateAI`。
-- 命中时设置新的 `SETUP_OTHER_FACTION` 状态（setup outcome 8），写 `fairplay: blocked other faction ...` 后直接返回。不会安装本局指令钩子，不会创建 AI，也不会 arm 热键；游戏的 `TeamSetup` 仍正常继续，所以对局会开始，只是没有副官。
-- 本地模板为空或玩家列表不可读时记录 `fairplay: local template unavailable` / `fairplay: player list unavailable` 并跳过拦截；这是为了不在字段读取失败时误停正常对局。真实联机房间仍需确认这些字段的运行时值。
-- 新的 setup 状态追加在枚举末尾；通信通道版本由 30 改为 31。启动器、面板和 `Get-MatchReport.ps1` 已加入对应文本和 `outcome=8` / `other-faction`。
-
-离线测试：
-
-- `delegation_test` 的模拟用例覆盖同阵营、不同阵营、保留槽位、AI 类型、AIPlayer、模板为空、本地模板为空。测试还从 Steam 和零售两份游戏文件读取 `createAI+0x10` 的三字节写入指令。
-- 纯策略门槛和游戏文件中的 `createAI` 写入指令已通过离线测试；`StartMatch` 的实际游戏开局路径没有自动化测试，**也没有在真实联机房间执行过**。人类字段 `Player+0x2C`、AIPlayer `Player+0x8C` 和模板指针的运行时组合仍需根据 `fairplay:` 日志确认。
-
 ## 2.5.2 指定托管的主动收回
 
 指定托管的 `Z+A` 只从 `delegated` 名单删除对象，没有调用原生单位换队；`X+S` 也只是清空名单。这个行为不是 2.5.1 新增的，至少从 1.8 的“仅指定单位”模式起就是这样，2.3、2.4、2.5 与 2.5.1 的 `Delegated::apply` Take 分支相同；1.8 的笔记也明确写了“收回时立刻撤销记录，无需强制改动原生编队。X+S 在本模式清空托管名单，不批量授权”。`X+A` 暂停按设计只拦截副官队列里的新指令，2.5 中 `pause`/`setPaused` 的实现与 2.5.1 相同，也不是 2.5.1 新增。

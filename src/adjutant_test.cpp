@@ -1,4 +1,4 @@
-// RA3 AI 副官 · 2.7（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
+// RA3 AI 副官 · 2.7.1（Steam 1.12 / 零售 1.12，原版 / 日冕自动识别）
 //   * ExitFix 1.2 的稳定结构（无每帧钩子、无自动挂载/detach、只通过游戏原生的
 //     开局建队入口创建 AI、控制通道带版本/进程号并保留映射句柄）
 //   * 完整版的游戏内悬浮面板
@@ -76,7 +76,6 @@ static volatile LONG g_inTeamHook = 0;
 namespace orders { static void reset(); static void setPaused(bool pause); }
 #include "handoff_win32.h"
 #include "orders_win32.h"
-#include "fairplay.h"
 
 static void SetupStatus(LONG state) {
     if (g_ctrl) InterlockedExchange(&g_ctrl->state, state);
@@ -139,31 +138,6 @@ static void StartMatch() {
     uint32_t index=0;
     const auto playerCheck=CheckLocalPlayer(hotkeys::readGame,uint32_t(p),index);
     if (playerCheck!=corona::Ok) return RejectSetup(playerCheck);
-    // Anti-cheat: the AI assistant may only be enabled when every other
-    // active human player uses the local player's faction template. This is
-    // checked before any order hooks or AI are created for the match.
-    uint32_t list=0;
-    if (SafeRead((const void*)G_PLAYERLIST,&list) && list) {
-        const auto fair=fairplay::inspect(hotkeys::readGame,uint32_t(list),uint32_t(p));
-        if (fair.checked) {
-            Log("fairplay: local=%u template=%08X otherHumans=%u unknown=%u",
-                index,fair.localTemplate,fair.humanCount,fair.unknownCount);
-            for (uint32_t i=0;i<fair.humanCount && i<8;++i)
-                Log("fairplay: human index=%u template=%08X same=%d",
-                    fair.humans[i].index,fair.humans[i].templateObject,
-                    int(fair.humans[i].templateObject==fair.localTemplate));
-            if (fair.blocked) {
-                Log("fairplay: blocked other faction index=%u template=%08X",
-                    fair.offenderIndex,fair.offenderTemplate);
-                SetupStatus(SETUP_OTHER_FACTION);
-                return;
-            }
-        } else {
-            Log("fairplay: local template unavailable, check skipped");
-        }
-    } else {
-        Log("fairplay: player list unavailable, check skipped");
-    }
     battle::client.refresh();
     const auto native=orders::playerRoute(hotkeys::readGame,[](uint32_t){return false;});
     const auto client=orders::playerRoute(hotkeys::readGame,[](uint32_t dest){
@@ -307,7 +281,6 @@ static const wchar_t* StateName(LONG s) {
         case SETUP_UNAVAILABLE: return L"本地玩家未就绪";
         case SETUP_FAILED:      return L"副官未完整创建";
         case SETUP_ISOLATION_FAILED: return corona::message(g_ctrl->issue);
-        case SETUP_OTHER_FACTION: return L"检测到其他阵营真人，本局停用";
         default:                return L"等待开局";
     }
 }

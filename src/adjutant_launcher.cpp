@@ -1,4 +1,4 @@
-// RA3 AI 副官 v2.7 单文件启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
+// RA3 AI 副官 v2.7.1 单文件启动器 · Steam / 零售 1.12，原版 / 日冕自动识别
 // 构建：见 build_win32.ps1（i686-w64-mingw32-g++ -m32 -mwindows）
 
 #include <windows.h>
@@ -639,7 +639,6 @@ static void RefreshUi() {
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
             case SETUP_FAILED: result = L"副官未完整创建"; break;
             case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
-            case SETUP_OTHER_FACTION: result = L"检测到其他阵营真人，已取消本局副官"; break;
         }
     }
     wchar_t buf[640] = {};

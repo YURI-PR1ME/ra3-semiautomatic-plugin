@@ -1,5 +1,4 @@
 #include "world.h"
-#include "../src/fairplay.h"
 #include <fstream>
 #include <vector>
 
@@ -34,11 +33,6 @@ static void checkImage(const char *path) {
     assert((at(ra3build::revisionFunc)&0xffffff)==0xc301b0);
     assert(at(ra3build::fogFunc+0x31d)==0x15247c80 &&
            at(ra3build::fogFunc+0x32c)+(ra3build::fogFunc+0x330)==ra3build::fogCallTarget);
-    // Player::createAI writes the player type (0 for a human, its AI type for
-    // an AI) at Player+0x2C. The faction guard relies on that field.
-    unsigned char typeWrite[3]{};
-    assert(read(ra3build::createAI+0x10,typeWrite,sizeof typeWrite) &&
-           typeWrite[0]==0x89 && typeWrite[1]==0x7e && typeWrite[2]==0x2c);
     puts("PASS: 1.12 selection, handoff, KindOf table and stock fog decision sites");
 }
 
@@ -209,45 +203,4 @@ int main(int argc,char **argv) {
     assert(!inheritProduction(read,match,true,manualUnit.object,stranger.object,unitAsProducer,reserved).assigned);
     puts("PASS: production inherits the producer side, duplicate and non-producer cases rejected");
 
-    // Match-entry faction guard. Only active human slots count; neutral and
-    // civilian slots, AI types, the local player, and different team/colour
-    // bytes are ignored. This mirrors the runtime check, without a game.
-    const U fList=0x0c0000, fLocal=0x0c1000, fNeutral=0x0c2000, fCivilian=0x0c3000;
-    const U fAI=0x0c4000, fHumanSame=0x0c5000, fHumanOther=0x0c6000, fHumanUnknown=0x0c7000;
-    const U fHumanAI=0x0c8000;
-    const U tLocal=0xaa0000, tOther=0xbb0000;
-    auto slot=[&](U i,U object) { w.put(fList+0x30+4*i,object); };
-    auto person=[&](U object,U index,U type,U templ,U ai=0) {
-        w.put(object+0x20,index); w.put(object+0x2c,type); w.put(object+0x10,templ);
-        w.put(object+0x8c,ai);
-    };
-    w.put(fList+0x28,fLocal);
-    person(fLocal,2,0,tLocal);
-    person(fNeutral,0,0,tOther);
-    person(fCivilian,1,0,tOther);
-    person(fAI,3,1,tOther);
-    person(fHumanSame,4,0,tLocal);
-    person(fHumanOther,5,0,tOther);
-    person(fHumanUnknown,6,0,0);
-    slot(0,fNeutral); slot(1,fCivilian); slot(2,fLocal); slot(3,fAI); slot(4,fHumanSame);
-    auto guard=fairplay::inspect(read,fList,fLocal);
-    assert(guard.checked && !guard.blocked && guard.localIndex==2 &&
-           guard.localTemplate==tLocal && guard.humanCount==1 && guard.unknownCount==0);
-    person(fHumanAI,7,0,tOther,0x0d0000);
-    slot(7,fHumanAI);
-    guard=fairplay::inspect(read,fList,fLocal);
-    assert(guard.checked && !guard.blocked && guard.humanCount==1);
-    slot(5,fHumanOther);
-    guard=fairplay::inspect(read,fList,fLocal);
-    assert(guard.checked && guard.blocked && guard.offenderIndex==5 &&
-           guard.offenderTemplate==tOther && guard.humanCount==2);
-    slot(5,0);
-    slot(6,fHumanUnknown);
-    guard=fairplay::inspect(read,fList,fLocal);
-    assert(guard.checked && !guard.blocked && guard.humanCount==2 &&
-           guard.unknownCount==1);
-    w.put(fLocal+0x10,0);
-    guard=fairplay::inspect(read,fList,fLocal);
-    assert(!guard.checked);
-    puts("PASS: other-faction human guard ignores AI, reserved slots and team/colour data");
 }
