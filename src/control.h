@@ -15,15 +15,21 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-#ifdef RA3_LINK_PROBE
+#if defined(RA3_LINK_PING)
+    STATUS_VERSION = 37,
+#elif defined(RA3_LINK_CLASSIC)
+    STATUS_VERSION = 36,
+#elif defined(RA3_LINK_TIMING)
+    STATUS_VERSION = 35,
+#elif defined(RA3_LINK_PROBE)
     // The test launcher and test DLL must not be paired with a release build.
-    STATUS_VERSION = 33,
+    STATUS_VERSION = 34,
 #else
     STATUS_VERSION = 32,
 #endif
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
-    SETUP_LINK_PROBE
+    SETUP_LINK_PROBE, SETUP_LINK_PARTIAL
 };
 
 // Runtime environment detected by the DLL from the game's command line.

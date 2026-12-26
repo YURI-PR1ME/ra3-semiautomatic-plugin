@@ -1,0 +1,29 @@
+RA3 副官 2.7.1-linkprobe3  |  双端输入计时
+
+本次只测正常移动从右键短按到玩家队列、指令分发的时间。副官 AI 关闭，无自定义消息。只在双方同意的私人测试房使用。
+
+准备
+1. 双方分别将同一份压缩包解压到新目录。退出已加载旧观测器或副官的游戏并关闭旧启动器。日冕 Desync Log Export 保持关闭。
+2. 启动游戏，主菜单运行本包 adjutant_launcher.exe，核对标题含 linkprobe3，点击「加载观测器」。程序可独立运行，不必启动分析脚本。
+3. 两个真人，阵营任选。进局核对双方各自显示不同的本机槽位、探针 34/34，且面板显示「正在采样」。部分覆盖也可保留日志，但需注明。
+
+短测
+1. 开局先等 10 秒，再各自准备一支可移动的地面部队。
+2. A 选好部队，用普通右键依次短按 5 个不同的可达空地，每次间隔 2 至 3 秒。B 等待。不要点敌人、建筑或小地图，不要拖拽或使用攻击移动。
+3. B 用自己的部队重复，A 等待。双方分别看自己面板的「本机右键短按」和「本机普通移动」至少增加 5 次。若某一项没增加，额外做几次，每次换空地。计数只作现场提示。
+4. 等 3 秒，双方同时各向 10 个新落点普通移动。密集操作可能有多个候选，脚本会另行标识。可继续正常对战 2 分钟。
+5. 结束前等 5 秒。退回菜单后各自保留本包目录里的 adjutant.log，复制为 A.log 和 B.log，附上两人的槽位与局次。无需上传整个战网日志。若找不到文件，检查 %TEMP%\ra3_adjutant.log。测试后重启游戏退出观测版。
+
+记录范围
+仅在本机游戏处于前台且对局有效时采样右键短按时间。不会记录键盘内容或鼠标屏幕位置。日志含游戏内部移动目标的 X/Y 位模式、槽位、逻辑帧、局内相对毫秒和既有诊断信息。采样可能漏掉很短的按压。按住超过 450 毫秒、采样间隔超过 80 毫秒或切出游戏会取消待完成的按压。游戏菜单、取消或短拖也可能产生右键事件，仍需按上述步骤控制操作。
+
+可选分析
+将两份日志和 Compare-LinkProbe3.ps1 放在同一目录。在 PowerShell 里执行以下命令。
+$r = .\Compare-LinkProbe3.ps1 .\A.log .\B.log
+$r | Format-List Status,Pairs,LeftCandidates,RightCandidates,DifferentFrames,DifferentOrder,ExcludedKeys
+$r.Rows | Format-Table Sender,Timing,DownFrame,LeftAppend,RightAppend,LeftDispatch,RightDispatch,MinFrames,MaxFrames
+$r.Excluded | Format-Table
+
+默认取各自最后一局第三版日志，核对是否同一局。可分别指定 -LeftFromEnd 2 和 -RightFromEnd 1。只分析一端可用 .\Compare-LinkProbe3.ps1 .\A.log。
+TimingSamplesReady 表示双向各至少 5 个可配对时间样本，且所比对的阶段和顺序相符。NeedIsolatedMoves 表示单独的普通移动候选不足。StageDifference 表示观测帧或顺序存在差异。PartialPairs、IncompleteTrace 或 PartialCoverage 需要查看缺失、重复、截断或探针覆盖情况。
+MinFrames 与 MaxFrames 按右键从上一次未按下到第一次发现按下之间的采样区间估计到本机入队的逻辑帧差。毫秒只在同一台机器内相减。时间候选无法证明某个按键就是该指令的来源，也不等同于网络延迟、传输路径确认或全局同步成功。

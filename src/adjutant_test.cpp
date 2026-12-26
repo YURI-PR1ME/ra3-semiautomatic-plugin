@@ -39,8 +39,11 @@ static void Log(const char* fmt, ...) {
     va_end(ap);
     if (g_log != INVALID_HANDLE_VALUE) {
         DWORD w = 0;
-        WriteFile(g_log, buf, (DWORD)strlen(buf), &w, nullptr);
-        WriteFile(g_log, "\r\n", 2, &w, nullptr);
+        // The panel and the observers can write concurrently.
+        size_t n=strlen(buf);
+        if (n>sizeof(buf)-2) n=sizeof(buf)-2;
+        buf[n++]='\r'; buf[n++]='\n';
+        WriteFile(g_log,buf,DWORD(n),&w,nullptr);
     }
 }
 
@@ -124,12 +127,22 @@ static void StartMatch() {
     Log("compat: phase=match seq=%ld env=%s",g_ctrl->tick,
         g_corona?"corona-3.259":"stock-1.12");
 #ifdef RA3_LINK_PROBE
-    linkprobe::beginMatch();
-    const bool installed=linkprobe::install();
+    InterlockedExchange(&g_ctrl->state,SETUP_NONE);
     battle::client.refresh();
-    Log("link-probe: match seq=%ld client=%s installed=%d",
-        g_ctrl->tick,battle::client.label(),int(installed));
-    SetupStatus(installed?SETUP_LINK_PROBE:SETUP_FAILED);
+    uintptr_t probePlayer=LocalPlayer();
+    int probeIndex=-1;
+    if (probePlayer) {
+        uint32_t index=0;
+        if (CheckLocalPlayer(hotkeys::readGame,uint32_t(probePlayer),index)==corona::Ok)
+            probeIndex=int(index);
+    }
+    linkprobe::beginMatch(uint32_t(g_ctrl->tick),probeIndex);
+    const uint32_t installed=linkprobe::install();
+    Log("link-probe: match seq=%ld client=%s installed=%u/%u player=0x%08X index=%d",
+        g_ctrl->tick,battle::client.label(),installed,unsigned(linkprobe::siteCount),
+        uint32_t(probePlayer),probeIndex);
+    SetupStatus(!installed ? SETUP_FAILED :
+                installed==linkprobe::siteCount ? SETUP_LINK_PROBE : SETUP_LINK_PARTIAL);
     return;
 #else
     InterlockedExchange(&g_ctrl->curMode,g_ctrl->nextMode==MODE_SELECTED ? MODE_SELECTED : MODE_FULL);
@@ -293,7 +306,12 @@ static const wchar_t* StateName(LONG s) {
         case SETUP_DISABLED:    return L"本局已停用";
         case SETUP_EXISTING:    return L"已有 AI，跳过";
         case SETUP_UNAVAILABLE: return L"本地玩家未就绪";
+#ifdef RA3_LINK_PROBE
+        case SETUP_FAILED:      return L"探针未安装";
+        case SETUP_LINK_PARTIAL:return L"探针部分可用";
+#else
         case SETUP_FAILED:      return L"副官未完整创建";
+#endif
         case SETUP_ISOLATION_FAILED: return corona::message(g_ctrl->issue);
         case SETUP_LINK_PROBE:  return L"链路测试运行中";
         default:                return L"等待开局";
@@ -320,20 +338,120 @@ static void DrawPanel(HDC dc) {
              g_ctrl && g_ctrl->aiPaused ? L"   ·   已暂停":L"");
     paintText(dc,12,8,line,RGB(136,206,255));
 #ifdef RA3_LINK_PROBE
+    using namespace linkprobe;
     const auto muted=RGB(163,182,204);
-    const auto counts=linkprobe::snapshot();
-    paintText(dc,12,111,L"链路测试版 · 只记录，不启用副官",muted);
-    paintText(dc,12,133,L"进入战网多人对局并正常操作",muted);
-    swprintf(line,256,L"采集命令 %ld    通道1调用 %ld",counts.collect,counts.channel);
+#ifdef RA3_LINK_PING
+    const auto green=RGB(138,235,183),gold=RGB(255,209,129);
+    const int local=g_localIndex.load();
+    const bool ready=installedCount()==siteCount && local>=2 && local<20 && g_log!=INVALID_HANDLE_VALUE;
+    swprintf(line,256,L"探针 %u/%u     本机槽位 %d     逻辑帧 %u     %ls",
+        installedCount(),unsigned(siteCount),local,frameNumber(),
+        g_log==INVALID_HANDLE_VALUE?L"日志不可写":ready?L"就绪":L"等待完整探针和槽位");
+    paintText(dc,12,33,line,ready?green:gold);
+    swprintf(line,256,L"ADJ_PING     本机发起 %u 次     收到对方 %u 次",ping.local.load(),ping.peer.load());
+    paintText(dc,12,57,line,ping.peer.load()?green:gold);
+    if (ping.events.load())
+        swprintf(line,256,L"最近一次     发送槽位 %u     分发帧 %u",ping.lastSender.load(),ping.lastFrame.load());
+    else swprintf(line,256,L"等待游戏分发 9 号编队指令");
+    paintText(dc,12,81,line,muted);
+    if (ping.saves.load())
+        swprintf(line,256,L"已分发编队保存 %u 次     最近编号 %u     异常 %u",
+            ping.saves.load(),ping.lastGroup.load(),ping.invalid.load());
+    else swprintf(line,256,L"尚未识别到保存编队指令     异常 %u",ping.invalid.load());
+    paintText(dc,12,113,line,ping.invalid.load()?gold:muted);
+    paintText(dc,12,139,L"选中一个己方单位，轮流各按一次 Ctrl+9，间隔 3 秒。",muted);
+    paintText(dc,12,164,L"会覆盖 9 号编队。改键后请用游戏的设置 9 号编队键。",gold);
+    paintText(dc,12,189,L"两边都应看到本机 1 次、对方 1 次，核对各次分发帧。",muted);
+    paintText(dc,12,214,L"这里只显示本机看到的事件。测试期间副官 AI 已关闭。",muted);
+    paintText(dc,12,239,L"结束前等 5 秒，双方各自保存 adjutant.log。",green);
+#elif defined(RA3_LINK_TIMING)
+    const bool writable=g_log!=INVALID_HANDLE_VALUE;
+    const bool live=taps.enabled && taps.round==g_match.load();
+    const auto green=RGB(138,235,183),gold=RGB(255,209,129);
+    swprintf(line,256,L"探针 %u/%u     本机槽位 %d     逻辑帧 %u     %ls",
+        installedCount(),unsigned(siteCount),g_localIndex.load(),frameNumber(),
+        !writable?L"日志不可写":live?L"正在采样":L"等待前台对局");
+    paintText(dc,12,33,line,writable && live ? green : gold);
+#ifdef RA3_LINK_CLASSIC
+    const bool ready=live && writable && classic.ready(roundMs());
+    swprintf(line,256,L"本机左键短按 %u     选择不变 %u     本机普通移动 %u",
+        taps.accepted,classic.stable,g_localGround.load());
+    paintText(dc,12,57,line,classic.stable>=5 && g_localGround.load()>=5?green:gold);
+    const wchar_t* hint=!writable?L"请检查日志目录权限":
+        !live?L"等待前台对局":
+        !classic.idleValid || !classic.idle.known?L"暂时读不到选择，请先选中一个己方单位":
+        !classic.idle.count?L"选中一支己方地面部队，保持选中":
+        ready?L"轮到你时，左键点一处新的可达空地":L"请稍等，保持选中，间隔 3 秒再点";
+    paintText(dc,12,81,hint,ready?green:gold);
+    swprintf(line,256,L"选择变化或无己方 %u     待核实 %u     中止 %u",
+        classic.excluded,classic.uncertain,taps.rejected);
+    paintText(dc,12,113,line,muted);
+    swprintf(line,256,L"双方移动    入队 %ld    采集 %ld    路由 %ld    分发 %ld",
+        samples(linktrace::Append),samples(linktrace::Collect),
+        samples(linktrace::Route),samples(linktrace::Dispatch));
+    paintText(dc,12,138,line,muted);
+    paintText(dc,12,168,L"经典操作模式 · 双方轮流，每人点 6 处不同空地。",muted);
+    paintText(dc,12,192,L"每次应看到“选择不变”和“本机普通移动”都增加。",muted);
+    paintText(dc,12,218,L"副官 AI 已关闭。最终配对以双端日志为准。",muted);
+#else
+    swprintf(line,256,L"本机右键短按 %u       本机普通移动 %u / 5       忽略 %u",
+        taps.accepted,g_localGround.load(),taps.rejected);
+    paintText(dc,12,57,line,g_localGround.load()>=5?green:gold);
+    paintText(dc,12,81,L"双方轮流右键点 5 处不同空地，每次间隔 2 秒。",muted);
+    swprintf(line,256,L"全部移动    入队 %ld     采集 %ld     路由 %ld     分发 %ld",
+        samples(linktrace::Append),samples(linktrace::Collect),
+        samples(linktrace::Route),samples(linktrace::Dispatch));
+    paintText(dc,12,113,line,muted);
+    swprintf(line,256,L"本机链表移动 %u     总链表移动 %ld     通道 1 发送 %ld",
+        g_localChain.load(),samples(linktrace::Chain),count(CTR_SEND_CALL));
+    paintText(dc,12,138,line,muted);
+    paintText(dc,12,168,L"本机普通移动只统计本槽位，攻击移动另行记录。",muted);
+    paintText(dc,12,192,L"右键长按、切出游戏或长时间卡顿的样本会被忽略。",muted);
+    paintText(dc,12,218,L"副官 AI 已关闭。双端对照结果以日志为准。",muted);
+#endif
+    paintText(dc,12,243,L"结束前等 5 秒，双方各自保存 adjutant.log。",green);
+#else
+    swprintf(line,256,L"链路测试版 · 探针 %u/%u · 不启用副官",
+             linkprobe::installedCount(),unsigned(linkprobe::siteCount));
+    paintText(dc,12,32,line,muted);
+    swprintf(line,256,L"移动指令    玩家队列 %ld    采集入口 %ld    玩家路由 %ld    分发 %ld",
+             samples(linktrace::Append)+samples(linktrace::Chain),samples(linktrace::Collect),
+             samples(linktrace::Route),samples(linktrace::Dispatch));
+    paintText(dc,12,56,line,RGB(138,235,183));
+    paintText(dc,12,80,L"双方轮流移动到不同空地，结束后各自保留 adjutant.log",muted);
+    swprintf(line,256,L"逻辑帧 %u    本机槽位 %d    %ls",
+        frameNumber(),g_localIndex.load(),
+        g_log==INVALID_HANDLE_VALUE?L"日志不可写":L"只记录原生操作");
+    paintText(dc,12,111,line,muted);
+    swprintf(line,256,L"回顾仪 state=%ld mode=%ld flag=%ld  队列 %u/%u",
+             linkprobe::recorderState(),linkprobe::recorderMode(),linkprobe::recorderFlag(),
+             linkprobe::queueDepth(linkprobe_sites::humanQueue),
+             linkprobe::queueDepth(linkprobe_sites::aiQueue));
+    paintText(dc,12,133,line,muted);
+    swprintf(line,256,L"采集 调/尾/入 %ld/%ld/%ld   通道 调/入 %ld/%ld",
+             linkprobe::count(CTR_COLLECT_CALL),linkprobe::count(CTR_COLLECT_TAIL),
+             linkprobe::count(CTR_COLLECT_ENTRY),linkprobe::count(CTR_CHANNEL_CALL),
+             linkprobe::count(CTR_CHANNEL1_ENTRY));
     paintText(dc,12,156,line,RGB(138,235,183));
-    swprintf(line,256,L"发出命令包 %ld    收到命令包 %ld",counts.sent,
-             counts.recvPacket+counts.recvBatch);
+    swprintf(line,256,L"发送 调/入 %ld/%ld  备用 %ld  服务 %ld",
+             linkprobe::count(CTR_SEND_CALL),linkprobe::count(CTR_PERMSG_ENTRY),
+             linkprobe::count(CTR_ALTSEND_ENTRY),linkprobe::count(CTR_GAMESPY_ENTRY));
     paintText(dc,12,178,line,RGB(255,209,129));
-    swprintf(line,256,L"接收路径  分发 %ld    批次 %ld",counts.recvPacket,counts.recvBatch);
+    swprintf(line,256,L"接收 回调=%ld 包调/入=%ld/%ld 批调/入=%ld/%ld",
+             linkprobe::count(CTR_CALLBACK_ENTRY),linkprobe::count(CTR_PKT_CALL),
+             linkprobe::count(CTR_PKT_ENTRY),linkprobe::count(CTR_BATCH_CALL),
+             linkprobe::count(CTR_BATCH_ENTRY));
     paintText(dc,12,200,line,muted);
-    swprintf(line,256,L"本局序号 %ld    日志搜索 link-probe:",g_ctrl?g_ctrl->tick:0L);
+    swprintf(line,256,L"路由 玩家/AI=%ld/%ld 分发=%ld 入队=%ld/%ld",
+             linkprobe::count(CTR_PLAYER_ROUTE),linkprobe::count(CTR_AI_ROUTE),
+             linkprobe::count(CTR_DISPATCH_ENTRY),linkprobe::count(CTR_ENQUEUE_ENTRY),
+             linkprobe::count(CTR_OTHERCH_ENTRY));
     paintText(dc,12,222,line,muted);
-    paintText(dc,12,245,L"本构建不创建 AI、不换队、不过滤命令",RGB(193,214,235));
+    swprintf(line,256,L"追加 玩家/AI/其他=%ld/%ld/%ld   日志 link-probe:",
+             linkprobe::count(CTR_APPEND_HQ),linkprobe::count(CTR_APPEND_AI),
+             linkprobe::count(CTR_APPEND_OTHER));
+    paintText(dc,12,245,line,muted);
+#endif
 #else
     commandbar::draw(dc);
     const auto muted=RGB(163,182,204);
@@ -493,9 +611,22 @@ static DWORD WINAPI PanelThread(LPVOID) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+#ifdef RA3_LINK_TIMING
+        const LONG status=g_ctrl ? g_ctrl->state : SETUP_NONE;
+        const bool sampling=linkprobe::sampleTap(
+            status==SETUP_LINK_PROBE || status==SETUP_LINK_PARTIAL,
+#ifdef RA3_LINK_CLASSIC
+            hotkeys::foregroundGame,[](){return hotkeys::pressed(VK_LBUTTON);});
+#else
+            hotkeys::foregroundGame,[](){return hotkeys::pressed(VK_RBUTTON);});
+#endif
+        const DWORD waitMs=sampling?8u:120u;
+#else
+        const DWORD waitMs=120;
+#endif
         DWORD elapsed=GetTickCount()-refreshed;
         if (elapsed<120) {
-            MsgWaitForMultipleObjects(0,nullptr,FALSE,120-elapsed,QS_ALLINPUT);
+            MsgWaitForMultipleObjects(0,nullptr,FALSE,elapsed+waitMs<120?waitMs:120-elapsed,QS_ALLINPUT);
             continue;
         }
         refreshed=GetTickCount();
@@ -522,12 +653,17 @@ static DWORD WINAPI PanelThread(LPVOID) {
                 InterlockedExchange(&g_ctrl->queue, (LONG)q);
             }
         }
-        ReadSelection();
 #ifdef RA3_LINK_PROBE
-        if (g_ctrl) linkprobe::summary(GetTickCount());
+        if (g_ctrl) {
+            linkprobe::update(GetTickCount());
+            if (linkprobe::installedCount()<linkprobe::siteCount)
+                InterlockedCompareExchange(&g_ctrl->state,SETUP_LINK_PARTIAL,SETUP_LINK_PROBE);
+        }
+#else
+        ReadSelection();
 #endif
         RefreshPanel(g_panelVisible!=0);
-        MsgWaitForMultipleObjects(0,nullptr,FALSE,120,QS_ALLINPUT);
+        MsgWaitForMultipleObjects(0,nullptr,FALSE,waitMs,QS_ALLINPUT);
     }
     return 0;
 }
@@ -687,8 +823,8 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         }
 #ifdef RA3_LINK_PROBE
         if (g_ctrl && g_ctrl->env) {
-            const bool installed=linkprobe::install();
-            Log("link-probe: install-at-load=%d env=%ld", int(installed), g_ctrl->env);
+            Log("link-probe: armed env=%ld; hooks install at match start", g_ctrl->env);
+            linkprobe::preflight();
         }
 #endif
         HANDLE th = CreateThread(nullptr, 0, PanelThread, nullptr, 0, nullptr);

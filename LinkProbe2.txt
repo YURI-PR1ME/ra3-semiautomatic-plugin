@@ -1,0 +1,22 @@
+RA3 副官 2.7.1-linkprobe2  |  双人链路观测试验
+
+目标
+用原生移动命令确认玩家队列、通道 1 活动和两端游戏分发帧。没有副官 AI，不发送插件自定义指令。两人都同意后在私人房测试。请保持日冕 Desync Log Export 关闭。
+
+两端怎么做
+1. 解压到独立目录，退出已加载其他副官或上一版观测器的游戏。双方使用相同游戏和日冕版本。进主菜单，运行本包 adjutant_launcher.exe，点「加载观测器」。
+2. 先用两个真人、一张相同地图测试，阵营任选。进局后记录本机槽位和面板探针数量。34/34 表示全数安装，部分可用也请保留日志。
+3. 先静置 5 秒。A 选一支可移动的地面部队，普通右键依次点三个不同的空地，每次间隔约 2 秒。B 暂时不要操作。再换 B 重复。不要点建筑、敌人或重复同一落点。
+4. 观察面板「移动指令」中的玩家路由和分发计数。完成后等 5 秒，再退出对局。即使计数为零也要留日志。关闭游戏可退出观测版。
+5. 两人分别把本目录的 adjutant.log 复制为 A.log 和 B.log，一起交给分析者，说明房主、地图、局次和异常。找不到时检查 %TEMP%\ra3_adjutant.log 。不要发送账号或整份战网日志。
+
+可选的离线分析
+在这两个日志和脚本所在目录打开 PowerShell。无需在游戏机上运行脚本。
+$r = .\Compare-LinkProbe.ps1 .\A.log .\B.log
+$r.Status
+$r.Left, $r.Right | Format-List
+$r.Dispatch.Rows | Format-Table
+$r.Channel1Windows | Format-Table
+
+默认取双方各自最后一局。倒数第几局可分别指定 -LeftFromEnd 2 -RightFromEnd 1。脚本无法自动核实地图和同局身份。
+DispatchSamplesAligned 表示两边各至少 3 条不同落点的移动样本在分发入口的帧号与顺序一致。RouteOnly 表示仅玩家路由可以配对。PartialCoverage 表示探针不全。Channel1Delta、SendDelta 记录观察窗口里的累计次数差值，空白表示证据不足。计数变化不能单独确认某条指令的传输信道，移动样本吻合也不代表整局 CRC 一致。

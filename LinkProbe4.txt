@@ -1,0 +1,32 @@
+﻿RA3 副官 2.7.1-linkprobe4  |  经典操作模式 · 左键短测
+
+双方使用这份测试包，在双方同意的私人房间操作。副官 AI 关闭，无自定义消息。
+沿用经典操作模式，左键下令。阵营任选。日冕 Desync Log Export 保持关闭。
+
+准备
+1. 完全退出加载了旧副官或观测器的游戏，关闭旧启动器。将本包解压到一个新目录。
+2. 进游戏主菜单后，运行本目录的 adjutant_launcher.exe。确认标题包含 linkprobe4，点“加载观测器”。
+3. 进局核对双方探针均为 34/34，本机槽位不同，面板显示“正在采样”。可使用任一可移动的己方地面单位。
+
+按绿字操作
+1. 选好一个单位后保持选中。等面板提示“轮到你时，左键点一处新的可达空地”。
+2. 先由一人连续做 6 轮，另一人不操作。每次左键短按一个不同的可达空地，等约 3 秒，绿字再次出现再点。不要拖拽、排路径、攻击移动或点小地图。
+3. 前两次确认“本机左键短按”“选择不变”“本机普通移动”都有增加。选单位本身可能增加左键次数，关注点空地前后的增量。
+4. 换另一人重复。最后等 5 秒，退回菜单。双方分别复制第四版目录的 adjutant.log，注明槽位，保留各自的 adjutant_launcher.log。日志可在 %TEMP%\ra3_adjutant.log 回退路径查找。测试后重启游戏退出观测版。
+
+如面板提示暂时读不到选择，先重选单个己方单位。若连续两次点击后单位实际已动但上述计数未增加，或提示一直不变，保留这局日志即可，无需再打长局。
+
+数据范围
+只在游戏前台且对局有效时采样鼠标左键。按住超过 450 毫秒、采样间断、失去焦点等情况会放弃按压或标记无法核实。面板以选择状态和点击间隔提示操作节奏。选择不变仅表示点击前后观察到相同的己方选择，不能证明鼠标动作触发了移动。
+日志记录帧号、局内计时、选择分类、游戏指令的目标 X/Y 位模式和既有诊断信息。左键采样不保存屏幕坐标、选中单位 ID、键盘输入。未更改游戏指令或网络行为。
+
+可选离线对照
+将两份 adjutant.log 分别改名为 A.log、B.log，放到脚本同一目录。在此目录打开 PowerShell 后执行
+$r = .\Compare-LinkProbe4.ps1 .\A.log .\B.log
+$r | Format-List Status,Pairs,LeftCandidates,RightCandidates,DifferentFrames,DifferentOrder,ExcludedKeys
+$r.Left
+$r.Right
+$r.Rows | Format-Table Sender,Timing,DownFrame,UpFrame,LeftAppend,RightAppend,MinFrames,MaxFrames,MinMs,MaxMs
+
+默认取各端最后一局格式 4 记录。可指定 -LeftFromEnd 2 或 -RightFromEnd 2。只给一份日志可查看单端数据。
+TimingSamplesReady 表示双方各至少 5 个唯一计时候选且对照通过。NeedIsolatedMoves 表示样本仍不足。StageDifference 表示所比阶段帧或顺序存在差异。IncompleteTrace、PartialPairs 和 PartialCoverage 表示需核对完整性。请核实是同一局。各电脑只在本机内计算毫秒差。这些差值不能用于断定网络延迟、实时信道或全局同步。

@@ -637,7 +637,12 @@ static void RefreshUi() {
             case SETUP_DISABLED: result = L"已按设置跳过副官"; break;
             case SETUP_UNAVAILABLE: result = L"本地玩家尚未就绪"; break;
             case SETUP_EXISTING: result = L"检测到已有 AI，已跳过"; break;
+#ifdef RA3_LINK_PROBE
+            case SETUP_FAILED: result = L"探针未安装，请检查日志"; break;
+            case SETUP_LINK_PARTIAL: result = L"探针部分可用，请检查面板"; break;
+#else
             case SETUP_FAILED: result = L"副官未完整创建"; break;
+#endif
             case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
             case SETUP_LINK_PROBE: result = L"链路测试运行中"; break;
         }
@@ -659,6 +664,9 @@ static void RefreshUi() {
                          g_last.tick ? result :
                          g_last.issue ? corona::message(g_last.issue) :
                          waiting);
+#ifdef RA3_LINK_PROBE
+            n += swprintf(buf+n,640-n,L"\r\n只观测原生指令，副官已停用。每局单独统计。");
+#else
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
                               g_last.queue ? L"非空" : L"空");
@@ -672,9 +680,7 @@ static void RefreshUi() {
             if (g_last.tick && g_last.state==SETUP_READY)
                 n += swprintf(buf + n, 640 - n, L"\r\nAI 状态 %ls",
                               g_last.aiPaused ? L"已暂停（可恢复）" : L"运行中");
-            if (g_last.state==SETUP_LINK_PROBE)
-                n += swprintf(buf + n, 640 - n,
-                              L"\r\n测试版只记录网络指令路径，不启用副官");
+#endif
             break;
         }
         case Link::NoGame: text = g_multipleGames ?
@@ -903,6 +909,49 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     WS_CHILD | WS_VISIBLE | SS_LEFT,
                     16, 258, 460, 163, hwnd, (HMENU)101, inst, nullptr);
 
+#ifdef RA3_LINK_PROBE
+    SetWindowTextW(g_btnInject,L"加载观测器");
+    for (int id:{2,3,5,6,7,102,103}) ShowWindow(GetDlgItem(hwnd,id),SW_HIDE);
+    SetWindowPos(g_btnPanel,nullptr,155,128,145,34,SWP_NOZORDER|SWP_NOACTIVATE);
+    HWND guide=GetDlgItem(hwnd,101);
+    SetWindowPos(guide,nullptr,16,191,460,214,SWP_NOZORDER|SWP_NOACTIVATE);
+#ifdef RA3_LINK_PING
+    SetWindowTextW(guide,
+        L"ADJ_PING 双端测试  ·  双方同意的私人测试房\r\n\r\n"
+        L"1. 进局确认探针 34/34，选中一个己方单位。\r\n"
+        L"2. 双方轮流按一次 Ctrl+9，间隔 3 秒。\r\n"
+        L"3. 两边面板应各显示本机 1 次、对方 1 次。\r\n"
+        L"4. 再等 5 秒，各自保存本目录的 adjutant.log。\r\n\r\n"
+        L"会覆盖 9 号编队。改键后请用设置 9 号编队的按键。"
+        L"普通地图即可，副官 AI 关闭。");
+#elif defined(RA3_LINK_CLASSIC)
+    SetWindowTextW(guide,
+        L"经典操作模式  ·  左键计时  ·  双方同意的私人测试房\r\n\r\n"
+        L"1. 进局确认探针 34/34，选好一支能移动的地面部队。\r\n"
+        L"2. 保持选中，等绿色提示，再左键点一处新的空地。\r\n"
+        L"3. 两人轮流各点 6 次，间隔 3 秒。不要连续快点。\r\n"
+        L"4. 等 5 秒结束，各自保存本目录的 adjutant.log。\r\n\r\n"
+        L"只在游戏前台对局采样左键和选择变化。不会记录键盘、"
+        L"鼠标屏幕坐标或选中单位 ID。副官 AI 关闭，无自定义指令。");
+#elif defined(RA3_LINK_TIMING)
+    SetWindowTextW(guide,
+        L"双端输入计时    ·    仅在双方同意的测试房使用\r\n\r\n"
+        L"1. 进局先等 10 秒。选中一支能移动的地面部队。\r\n"
+        L"2. 两人轮流右键短按 5 处不同空地，每次间隔 2 秒。\r\n"
+        L"3. 各自确认面板本机移动达到 5，再同时各移动 10 次。\r\n"
+        L"4. 等 5 秒后结束，双方分别保存本目录的 adjutant.log。\r\n\r\n"
+        L"仅在游戏前台对局采样右键时间。不记录键盘和鼠标屏幕位置，"
+        L"不启用副官，不发送自定义指令。");
+#else
+    SetWindowTextW(guide,
+        L"双端联机测试    ·    仅在双方同意的测试房使用\r\n\r\n"
+        L"1. 双方使用同一版观测器，进局核对面板探针数量。\r\n"
+        L"2. 选中可移动单位，右键依次移动到三个不同空地。\r\n"
+        L"3. 每次间隔两秒，再换另一位玩家重复操作。\r\n"
+        L"4. 等待五秒，双方各自保留本目录中的 adjutant.log。\r\n\r\n"
+        L"观测器不会创建副官或发送自定义指令。");
+#endif
+#endif
     SetTimer(hwnd, 1, 400, nullptr);
     RefreshUi();
     MSG m;
