@@ -206,6 +206,31 @@ int main() {
     assert(born.unit.id == created.id && born.producer == 3001);
     assert(control.count == 2);
 
+    // Slot selection comes from each slot's own producer list and the unit's
+    // owner, not from a call-site player argument. Put the unrelated slot
+    // first to ensure the scan continues to the owner.
+    struct PolicySlot {
+        bool active = false;
+        online::Match match{};
+        handoff::Control control{};
+    };
+    PolicySlot policySlots[2]{};
+    policySlots[0].active = true;
+    policySlots[0].match = mb;
+    policySlots[0].control = remoteControl;
+    policySlots[1].active = true;
+    policySlots[1].match = ma;
+    policySlots[1].control = control;
+    sel::Item secondUnit = w.unit(1004, 0x290000, w.a, w.autoA);
+    online::Born multiple{};
+    const U ownerSlot = online::inheritFirst(read, policySlots, 2,
+                                              buildingObject, secondUnit.object,
+                                              multiple);
+    assert(ownerSlot == ma.index && multiple.assigned);
+    assert(multiple.unit.id == secondUnit.id && multiple.producer == 3001);
+    assert(policySlots[0].control.count == remoteControl.count);
+    assert(policySlots[1].control.count == control.count + 1);
+
     // X+S-style box from the whole list: the building is forgotten. The
     // just-born unit is still in the automatic team, so pruning removes it
     // from the list without a native team transfer.

@@ -1,4 +1,4 @@
-// RA3 online adjutant alpha-1a.
+// RA3 online adjutant alpha-1b.
 //
 // Every client creates one AI for every active human slot in the same order
 // and with the same fixed configuration (full control, hard difficulty).
@@ -7,7 +7,7 @@
 // clients apply the event when that command is dispatched; the sender does
 // not change state at key-down time.
 //
-// Temporary alpha-1a limits: full mode only, hard difficulty only, no tactical
+// Temporary alpha-1b limits: full mode only, hard difficulty only, no tactical
 // buttons, and no launcher preference handling.
 
 #include "control.h"
@@ -156,6 +156,7 @@ static handoff::Keys g_keysZ{}, g_keysX{};
 static UINT_PTR g_timer = 0;
 static DWORD g_timerThread = 0;
 static U g_lastTickFrame = 0;
+static U g_fogNextFrame = 0;
 
 // Panel snapshots. The game thread writes only these atomics; the panel
 // thread never dereferences a game object.
@@ -238,6 +239,7 @@ static void resetMatchState() {
     g_matchSerial = 0;
     g_gameThread = 0;
     g_lastTickFrame = 0;
+    g_fogNextFrame = 0;
     g_inFlightMsg = nullptr;
     g_inFlightSlot = nullptr;
     InterlockedExchange(&g_ready, 0);
@@ -311,7 +313,7 @@ static void drawPanel(HDC dc) {
               RGB(163, 182, 204));
     panelText(dc, 12, 177, L"0-9 号编队保持原游戏用途；生产归属继承已启用。",
               RGB(255, 209, 129));
-    panelText(dc, 12, 203, L"Alpha-1a 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
+    panelText(dc, 12, 203, L"Alpha-1b 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
               RGB(163, 182, 204));
     panelText(dc, 12, 229, L"日志写入启动器目录的 adjutant.log。", RGB(138, 235, 183));
     SelectObject(dc, oldFont);
@@ -674,6 +676,33 @@ static bool localSlotCurrent() {
            online::current(readGame, g_slots[g_localIndex].match);
 }
 
+// Temporary alpha-1b fog diagnostic. The engine chooses the fog/visibility
+// Player from Player+0x106, Player+0x123c and PlayerList+0x80 when the local
+// player is an observer; with its own AI installed, +0x8c also takes the
+// engine's normal per-object visibility path. Log these read-only values every
+// 300 frames so a fog report can be tied to the actual engine state.
+static void logFogState() {
+    if (g_localIndex < 2 || g_localIndex >= kMaxSlots || !g_localPlayer) return;
+    const Slot& s = g_slots[g_localIndex];
+    U type = 0, ai = 0, mgr = 0, list = 0, localList = 0, view = 0, viewIndex = 0;
+    unsigned char f106 = 0, f123c = 0;
+    wordGame(g_localPlayer + 0x2c, &type);
+    wordGame(g_localPlayer + 0x8c, &ai);
+    wordGame(g_localPlayer + 0x90, &mgr);
+    readGame(g_localPlayer + 0x106, &f106, 1);
+    readGame(g_localPlayer + 0x123c, &f123c, 1);
+    if (wordGame(ra3build::players, &list) && sel::valid(list)) {
+        wordGame(list + 0x28, &localList);
+        wordGame(list + 0x80, &view);
+    }
+    if (view && sel::valid(view)) wordGame(view + 0x20, &viewIndex);
+    Log("online: fog seq=%u frame=%u slot=%u local=%08X type=%u ai=%08X "
+        "mgr=%08X flag106=%u flag123c=%u list=%08X listLocal=%08X view=%08X "
+        "viewIndex=%u",
+        g_matchSerial, gameFrame(), s.match.index, g_localPlayer, type, ai, mgr,
+        U(f106), U(f123c), list, localList, view, viewIndex);
+}
+
 static void queueSelection(U group) {
     if (!localSlotCurrent()) return;
     handoff::Box box{};
@@ -865,6 +894,10 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
     const U frame = gameFrame();
     if (!frame || frame == g_lastTickFrame) return;
     g_lastTickFrame = frame;
+    if (frame >= g_fogNextFrame) {
+        g_fogNextFrame = frame + 300;
+        logFogState();
+    }
     if (!localSlotCurrent()) return;
     flushPendingInputs();
     settleBorn();
@@ -1039,35 +1072,32 @@ static void __attribute__((naked, noinline)) onlineGroupEntry() {
 }
 
 static void __attribute__((thiscall))
-onlineBornHook(void* player, void* producer, void* unit) {
+onlineBornHook(void* context, void* producer, void* unit) {
     if (g_ready && GetCurrentThreadId() == g_gameThread && !g_inTeamHook) {
-        for (U si = 2; si < kMaxSlots; ++si) {
+        online::Born result{};
+        const U si = online::inheritFirst(
+            readGame, g_slots, kMaxSlots, U(uintptr_t(producer)),
+            U(uintptr_t(unit)), result);
+        if (si >= 2 && si < kMaxSlots) {
             Slot& s = g_slots[si];
-            if (!s.active || s.match.player != U(uintptr_t(player))) continue;
-            const online::Born result = online::inherit(
-                readGame, s.match, U(uintptr_t(producer)), U(uintptr_t(unit)),
-                s.control);
-            if (result.assigned) {
-                if (s.bornLog < kBornLogLimit) {
-                    ++s.bornLog;
-                    Log("online: born seq=%u frame=%u slot=%u producer=%u unit=%u team=%08X transfer=%d",
-                        g_matchSerial, gameFrame(), si, result.producer,
-                        result.unit.id, result.team, result.needTransfer ? 1 : 0);
-                }
-                if (result.needTransfer) {
-                    if (s.bornCount < sel::limit) {
-                        s.born[s.bornCount++] = {result.unit.id, result.unit.object, 0};
-                    } else {
-                        Log("online: born-overflow seq=%u slot=%u id=%u",
-                            g_matchSerial, si, result.unit.id);
-                    }
+            if (s.bornLog < kBornLogLimit) {
+                ++s.bornLog;
+                Log("online: born seq=%u frame=%u slot=%u producer=%u unit=%u team=%08X transfer=%d",
+                    g_matchSerial, gameFrame(), si, result.producer,
+                    result.unit.id, result.team, result.needTransfer ? 1 : 0);
+            }
+            if (result.needTransfer) {
+                if (s.bornCount < sel::limit) {
+                    s.born[s.bornCount++] = {result.unit.id, result.unit.object, 0};
+                } else {
+                    Log("online: born-overflow seq=%u slot=%u id=%u",
+                        g_matchSerial, si, result.unit.id);
                 }
             }
-            break;
         }
     }
     auto original = reinterpret_cast<BornFn>(uintptr_t(ra3build::bornTarget));
-    original(player, producer, unit);
+    original(context, producer, unit);
 }
 
 // --------------------------------------------------------- native hooks

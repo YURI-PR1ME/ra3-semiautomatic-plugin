@@ -1,7 +1,7 @@
 #pragma once
 #include "orders.h"
 
-// Online alpha-1a policy. Every human slot has its own Match and control list.
+// Online alpha-1b policy. Every human slot has its own Match and control list.
 // Full (global) mode only: the list contains the units/buildings the player
 // has taken back from the AI. Existing single-player helpers in handoff.h use
 // the local-player PlayerList shortcut, so the online path checks the slot's
@@ -216,6 +216,28 @@ Born inherit(Read read, const Match &m, U producerObject, U unitObject,
     result.producer = producerId;
     result.unit = unit;
     return result;
+}
+
+// The production notification's first (thiscall) argument is not a Player.
+// Find the owning slot from each slot's own producer list and the unit's
+// Player at +0x418; inherit() verifies that ownership. A notification for an
+// unrelated AI player, or for a producer no slot has taken back, reaches no
+// slot and returns zero.
+template<class Read, class SlotT>
+U inheritFirst(Read read, SlotT *slots, U count, U producerObject,
+               U unitObject, Born &found) {
+    found = {};
+    for (U i = 0; i < count; ++i) {
+        SlotT &s = slots[i];
+        if (!s.active) continue;
+        const Born result = inherit(read, s.match, producerObject, unitObject,
+                                    s.control);
+        if (result.assigned) {
+            found = result;
+            return s.match.index;
+        }
+    }
+    return 0;
 }
 
 } // namespace online

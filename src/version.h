@@ -3,8 +3,8 @@
 // User-visible release version. The launcher title, game panel and DLL log
 // all use these values, so one edit keeps the single-file release in sync.
 #if defined(RA3_ONLINE_ALPHA)
-#define ADJUTANT_VERSION "2.8.0-online-alpha1a"
-#define ADJUTANT_VERSION_WIDE L"2.8.0-online-alpha1a"
+#define ADJUTANT_VERSION "2.8.0-online-alpha1b"
+#define ADJUTANT_VERSION_WIDE L"2.8.0-online-alpha1b"
 #else
 #define ADJUTANT_VERSION "2.7.1"
 #define ADJUTANT_VERSION_WIDE L"2.7.1"

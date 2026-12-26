@@ -894,7 +894,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
         SendMessageW(g_mode,CB_SETCURSEL,MODE_FULL,0);
     }
 #ifdef RA3_ONLINE_ALPHA
-    // Alpha-1a fixes every slot to full mode and hard difficulty. Hide the
+    // Alpha-1b fixes every slot to full mode and hard difficulty. Hide the
     // preference controls rather than pretending they still work.
     ShowWindow(g_btnAttach, SW_HIDE);
     ShowWindow(g_btnDetach, SW_HIDE);
@@ -906,7 +906,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
 #endif
     CreateWindowExW(0, L"STATIC",
 #ifdef RA3_ONLINE_ALPHA
-                    L"alpha-1a 联机测试：所有实际参赛玩家自动创建副官，固定全局托管 + 困难。\r\n"
+                    L"alpha-1b 联机测试：所有实际参赛玩家自动创建副官，固定全局托管 + 困难。\r\n"
                     L"先选己方单位或生产建筑，再按 Z+S 托管、Z+A 收回。\r\n"
                     L"X+S 把本机全部手控对象交还；X+A 暂停或恢复本机副官。\r\n"
                     L"热键通过 UI 待发队列同步，所有客户端须使用同一版本。\r\n"

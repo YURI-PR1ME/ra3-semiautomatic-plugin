@@ -2,7 +2,7 @@
 # dist\. The distributed result is a single EXE. Do not replace it while the
 # game is running. Pass -GameFile for Steam 1.12 and -RetailGameFile for the
 # retail 1.12 executable to run the read-only game image checks. Pass
-# -OnlineAlpha for the multi-slot online alpha source and build\online-alpha1a
+# -OnlineAlpha for the multi-slot online alpha source and build\online-alpha1b
 # output; this leaves dist\ untouched.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "",
       [switch]$OnlineAlpha)
@@ -20,7 +20,7 @@ $windres = @(
     (Join-Path $CompilerDir "windres.exe")
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $dllSource = if ($OnlineAlpha) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
-$out = Join-Path $root $(if ($OnlineAlpha) { "build\online-alpha1a" } else { "build\dist" })
+$out = Join-Path $root $(if ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
 $alphaDefine = @()
 if ($OnlineAlpha) { $alphaDefine += "-DRA3_ONLINE_ALPHA" }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
@@ -111,7 +111,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
         }
     }
     if ($OnlineAlpha) {
-        Write-Host "Online alpha-1a single-file 32-bit launcher ready in $out"
+        Write-Host "Online alpha-1b single-file 32-bit launcher ready in $out"
     } else {
         Write-Host "Single-file 32-bit launcher ready in $out and $distDir"
     }

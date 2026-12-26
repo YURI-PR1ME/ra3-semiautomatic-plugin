@@ -1,20 +1,53 @@
-# 联机副官 alpha-1a
+# 联机副官 alpha-1b
 
-**版本：** `2.8.0-online-alpha1a`  
+**版本：** `2.8.0-online-alpha1b`  
 **分支：** `online-test`  
-**控制通道版本：** 40  
+**控制通道版本：** 41  
 **日期：** 2026-12-26
 
 启动器 SHA-256 见同目录 `SHA256SUMS.txt`。
 
-本包是联机多槽位副官第一版测试包的修复构建，替换 alpha-1。它保留正式 2.7.1
-单机的全部离线测试，并新增 `online_policy_test` 和 `entry_hook_test`。
-**本构建尚未在真实游戏内做过注入或双人联机测试。**
-下面的“尚待实机验证”列出了需要重点确认的行为。
+本包是联机多槽位副官 alpha-1a 的后续修复构建，替换 alpha-1a。alpha-1a 已由两名
+玩家实测约 1827 个逻辑帧：未再崩溃，两端公开事件日志一致，未触发不同步；
+`post Commentator` 观察者槽位被正确跳过。**alpha-1b 尚未实机验证。**
 
 **构建验证（2026-12-26）：** Steam 1.12 与零售 1.12 两个配置各跑完 12 个离线
 测试（正式 10 个加 `online_policy_test`、`entry_hook_test`），全部通过。
 启动器为有效的 32 位 PE。
+
+## alpha-1b 修复与诊断
+
+- 修复托管生产建筑的**生产归属继承**。引擎的生产完成通知把生产者建筑和新单位
+  放在两个栈参数中，调用时的 thiscall 上下文不是 Player 指针。alpha-1a 拿这个
+  上下文匹配槽位，所以生产事件从未进入任何槽位，日志中没有 `online: born`。
+  alpha-1b 改为由“生产者建筑是否在该槽位的控制名单中”和“新单位的实际归属
+  玩家”匹配槽位；无关 AI、敌方或已不在名单中的建筑不会被误继承。
+  `online_policy_test` 增加了两个已激活槽位的顺序和归属回归检查。
+- 增加临时 `online: fog` 诊断，每 300 个逻辑帧记录本机玩家 `Player+0x2C`
+  （玩家类型）、`+0x8C/+0x90`（AI/管理者）、引擎选择迷雾/观察者时使用的
+  `Player+0x106`、`Player+0x123C` 字节、`PlayerList+0x28` 本机玩家以及
+  `PlayerList+0x80` 当前观察玩家。alpha-1b **尚未修改迷雾逻辑**，只采集数据
+  定位 alpha-1a 的“全图可见”问题。
+- 控制通道版本从 40 升到 41，版本标识 alpha1b；新旧启动器和 DLL 不可混用。
+
+## alpha-1a 实机结果
+
+- 两端的 `online: targets` 都是 `slots=[2,3] count=2`，第三个
+  `post Commentator` 槽位由 AI 管理者映射预检跳过；两个正常玩家槽位都成功
+  创建副官，未再出现 teamSetup 崩溃或 `create-fail`。
+- 两端日志在 `targets`、`ready`、`skip-nonplayer`、`create`、`dispatch`、
+  `event`、`apply`、`control`、`ai`、`fill`、`transfer` 类别上完全一致；
+  5 次 `dispatch/event/apply/control`、8 次 `transfer` 逐帧一致，测试期间未出现
+  不同步日志或游戏崩溃。
+- **遗留下一个问题：** 托管兵营生产后，日志没有 `online: born`，单位没有进入
+  玩家控制名单；玩家后来手动选中这些单位按 `Z+A` 才接管。alpha-1b 修复了这条
+  路径。
+- **遗留另一个问题：** 实测中出现战争迷雾消失、可见全图。alpha-1a 日志没有
+  玩家/观察者/迷雾状态字段，无法仅凭该轮日志定位；alpha-1b 增加只读诊断。
+- 数据限制：`online: ai` 每槽上限 256 行，槽位 2 在第 1042 帧、槽位 3 在第
+  477 帧达到上限；之后 AI 明细不再写入，`online: fill` 继续记录到第 1804 帧。
+  因此“未不同步”是游戏运行与已有日志的结论，不是对第 1042 帧之后每条 AI
+  指令的逐条比较。
 
 ## alpha-1a 修复
 
@@ -75,10 +108,12 @@
 
 以下行为是本版新增且尚未在真实对局中验证的，应优先测试：
 
-1. 多个槽位同时创建副官，尤其是**远端玩家**的副官创建和 team setup。
-2. 隐藏编队 80、82、83 经 UI 待发队列的跨端分发。探针只实测了编队 81；
-   编队 80 的 UI 队列路径、编队 82/83 及暂停/全部交还的附加载荷都是新路径。
-3. `X+A` 暂停/恢复与 `X+S` 全部交还的远端效果。
+1. 隐藏编队 82、83 和 `X+A` 暂停/恢复、`X+S` 全部交还的跨端效果；80、81
+   已在 alpha-1a 中由手工 `Z+A`、`Z+S` 实测。
+2. 修复后的生产归属继承：托管兵营/工厂生产后，两端应出现相同帧的
+   `online: born`、`online: born-settled`，单位应自动进入手控名单。
+3. 战争迷雾问题：alpha-1b 的 `online: fog` 是本轮定位该问题的主要数据；
+   请确认两端是否都全图可见、从第几帧开始、是否只在 `Z+A` 或生产之后出现。
 4. 超过 4 个对象 ID 的保存编队命令；本版消息可携带最多 512 个，但探针只测过
    最多 4 个。
 5. 同一逻辑帧多条命令；本版主动限制为每帧最多一条注入，但事件从 UI 队列分发
@@ -94,7 +129,7 @@
 RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程**开始。
 
 1. 完全退出两端游戏和旧启动器。
-2. 两端使用**同一个** `adjutant_launcher.exe`（版本 2.8.0-online-alpha1a），
+2. 两端使用**同一个** `adjutant_launcher.exe`（版本 2.8.0-online-alpha1b），
    不要让正式 2.7.1 启动器或旧 DLL 混入。
 3. Steam 原版会自动加载；日冕需要进入主菜单后点“加载副官”。等启动器显示
    “副官已创建”后再开局。
@@ -107,11 +142,14 @@ RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程*
 6. 选一个己方工厂/基地按 `Z+A`，生产一个单位。两端应有相同的
    `online: born`、`online: born-settled` 和后续 `online: control`，单位最终
    回到手控名单。
-7. 按原生 `Ctrl+1` / `1` 等检查 0-9 号编队仍按游戏原逻辑工作；这些命令不应
+7. 用一张原本有迷雾的地图（不要用“无迷雾”变体）开局，确认战争迷雾是否
+   正常；若仍可见全图，记录两端日志中的 `online: fog` 行，并说明是两端都这样
+   还是只有本机、从开局就有还是某个动作后才出现。
+8. 按原生 `Ctrl+1` / `1` 等检查 0-9 号编队仍按游戏原逻辑工作；这些命令不应
    产生 `online: dispatch` 事件。
-8. 保留两端启动器目录的 `adjutant.log`。若日志不在启动器目录，检查
+9. 保留两端启动器目录的 `adjutant.log`。若日志不在启动器目录，检查
    `%TEMP%\ra3_adjutant.log`。
-9. 用比较脚本先跳过 AI 明细，再全量比较：
+10. 用比较脚本先跳过 AI 明细，再全量比较：
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Compare-OnlineAlpha.ps1 `
@@ -142,6 +180,9 @@ RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程*
 - `online: fill`：AI 命令最终交给游戏命令组的对象 ID 抽样。
 - `online: born` / `online: born-settled` / `online: transfer`：生产归属继承
   和延迟换队；`ok=1` 才表示换队后读回目标队成功。
+- `online: fog`：alpha-1b 的临时只读迷雾诊断，每 300 帧一次；记录本机玩家
+  类型、AI/管理者、观察者相关字节和当前观察玩家。该行是本机数据，不参与
+  跨端比较。
 - `online: born-overflow` / `born-failed` / `settle-drop` / `born-cancel`：
   生产队列或换队异常，需要在测试中特别留意。
 
@@ -160,6 +201,9 @@ RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程*
 - 未实现战术按钮、观察者/回放/断线重连支持。
 - `online: ai`、`online: fill` 每个槽位只记录前 256 条，`born-settled`
   共用的生产日志只记录前 128 条；更晚的确定性要直接看对局表现。
+- alpha-1b 尚未修复“战争迷雾消失/全图可见”；只增加了 `online: fog` 诊断。
+  如果该问题仍然出现，请保留两端完整 `adjutant.log`，并说明它是否在开局
+  第一帧就存在、是否两端都有。
 - 对局结束后到下一局开始前，面板可能保留上一局的最后快照；下一局 team setup
   会重置。
 
@@ -170,6 +214,6 @@ powershell -ExecutionPolicy Bypass -File .\src\build_win32.ps1 `
   -CompilerDir <mingw32 bin> -OnlineAlpha
 ```
 
-产物在 `build\online-alpha1a\adjutant_launcher.exe`；正式 `dist` 不会被本开关
+产物在 `build\online-alpha1b\adjutant_launcher.exe`；正式 `dist` 不会被本开关
 覆盖。构建会运行正式 10 个离线测试、两个构建配置和新增的
 `online_policy_test`、`entry_hook_test`。
