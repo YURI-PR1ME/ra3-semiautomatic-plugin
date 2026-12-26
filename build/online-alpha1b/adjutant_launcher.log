@@ -1,0 +1,12 @@
+start: version=2.8.0-online-alpha1b elevated=1 rid=0x3000 seDebug=0x2
+status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0 issue=0 reason=ok
+detect: pid=6276 edition=1
+build: pid=6276 steam-2012
+status: pid=6276 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0 issue=0 reason=ok
+auto: game pid=6276 edition=1 build=1 -> manual load required
+extract: steam-2012 resource=16708 bytes=485110
+inject: pid=6276 build=steam-2012 dll=C:\Users\Cartan\AppData\Local\Temp\RA3Adjutant\RA3Adjutant-07460833D2D589D2\adjutant.dll elevated=1 rid=0x3000 seDebug=0x2
+module: detected, pid=6276; checking control status
+status: pid=6276 read=0 version=41 owner=6276 installed=1 seq=0 state=0 next=1 diff=2 build=1 env=2 issue=0 reason=ok
+status: pid=6276 read=0 version=41 owner=6276 installed=1 seq=1 state=6 next=1 diff=2 build=1 env=2 issue=0 reason=ok
+status: pid=0 read=2 version=0 owner=0 installed=0 seq=0 state=0 next=0 diff=0 build=0 env=0 issue=0 reason=ok

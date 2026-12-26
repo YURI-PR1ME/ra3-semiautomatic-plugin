@@ -1,0 +1,1245 @@
+
+================================================
+RA3 Online Adjutant v2.8.0-online-alpha1b (steam-2012) loaded
+  control via adjutant_launcher.exe (shared memory)
+================================================
+control: online, version=41 pid=6276
+online: env=corona-3.259 build=steam-2012
+online: dispatcher=stock
+online: menu issue=ok production=1 handoff=1
+online: hook-installed seq=0 target=008931C0 stub=00FB0000 forward=00FA0000 chain=0
+online: team-hook installed target=008931C0 stub=00FB0000 forward=00FA0000
+online: match-begin seq=1 env=corona-3.259 mode=full difficulty=hard
+online: player-lookup seq=1 slot=2 key=F231D60D ok=1
+online: player-lookup seq=1 slot=3 key=F231D60D ok=1
+online: player-lookup seq=1 slot=4 key=F231D60D ok=0
+online: skip-nonplayer seq=1 slot=4
+online: targets seq=1 local=2 slots=[2,3] count=2
+online: route seq=1 client=ra3bn-2.0.0.4 native=human-route player-route=ok
+online: production seq=1 supported=1
+online: hooks-installed seq=1 ai=68B9463C fill=68B91649 ai-forward=60B85B50
+online: born-hook seq=1 call=007F96FB hook=68B94B94 target=007B0420
+online: hook-installed seq=1 target=00533CF0 stub=17D80000 forward=60E6912E chain=1
+online: hook-installed seq=1 target=00664C10 stub=19E90000 forward=19E80000 chain=0
+online: setup seq=1 outcome=1 thread=19544
+online: create seq=1 slot=2 player=032B2610 ai=04CB97E8 mgr=0847A6D0 difficulty=2
+online: create seq=1 slot=3 player=032B3970 ai=0535B8B0 mgr=0847B5F0 difficulty=2
+online: setup seq=1 outcome=6 thread=19544
+online: ready seq=1 local=2 slots=[2,3] count=2
+online: fog seq=1 frame=1 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=0 born=0 birthThread=0
+online: ai seq=1 frame=3 slot=2 kind=207 allow=1
+online: ai seq=1 frame=4 slot=2 kind=209 allow=1
+online: ai seq=1 frame=4 slot=3 kind=207 allow=1
+online: ai seq=1 frame=5 slot=3 kind=209 allow=1
+online: ai seq=1 frame=11 slot=2 kind=24E allow=1
+online: ai seq=1 frame=11 slot=3 kind=24E allow=1
+online: ai seq=1 frame=155 slot=2 kind=205 allow=1
+online: ai seq=1 frame=156 slot=2 kind=207 allow=1
+online: ai seq=1 frame=156 slot=3 kind=205 allow=1
+online: ai seq=1 frame=157 slot=2 kind=209 allow=1
+online: ai seq=1 frame=157 slot=3 kind=207 allow=1
+online: ai seq=1 frame=158 slot=3 kind=209 allow=1
+online: born-probe seq=1 frame=194 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC2FC0 uid=700 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-probe seq=1 frame=195 slot=3 tid=19544 gameThread=19544 ctx=0889EA70 producer=07DC25C0 pid=693 producerOwner=032B3970 producerTeam=06B9C350 tracked=00000000 unit=07DC34C0 uid=701 owner=032B3970 team=06B9C350 vt=00C54BB0 flags=00000000
+online: ai seq=1 frame=196 slot=2 kind=205 allow=1
+online: ai seq=1 frame=197 slot=3 kind=205 allow=1
+online: ai seq=1 frame=213 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=213 slot=2 kind=214 allow=1
+online: fill seq=1 frame=213 slot=2 kind=214 count=1 ids=[700]
+online: ai seq=1 frame=214 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=214 slot=3 kind=214 allow=1
+online: fill seq=1 frame=214 slot=3 kind=214 count=1 ids=[701]
+online: inject seq=1 frame=216 slot=2 index=2 group=80 count=1 ids=[688]
+online: dispatch seq=1 frame=218 slot=2 group=80 count=1 ids=[688]
+online: event seq=1 frame=218 slot=2 group=80 action=reserve idCount=1
+online: apply seq=1 slot=2 action=reserve changed=1 skipped=0 failed=0 expired=0
+online: control seq=1 frame=218 slot=2 why=reserve paused=0 count=1 buildings=1 xor=000002B0 sum=000002B0 ids=[688]
+online: ai seq=1 frame=219 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=219 slot=2 kind=214 allow=1
+online: fill seq=1 frame=219 slot=2 kind=214 count=1 ids=[700]
+online: ai seq=1 frame=220 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=220 slot=3 kind=214 allow=1
+online: fill seq=1 frame=220 slot=3 kind=214 count=1 ids=[701]
+online: born seq=1 frame=235 slot=2 producer=688 unit=702 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=235 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC39C0 uid=702 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-probe seq=1 frame=235 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC39C0 uid=702 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=236 slot=2 id=702
+online: control seq=1 frame=236 slot=2 why=settle paused=0 count=2 buildings=1 xor=0000000E sum=0000056E ids=[688,702]
+online: born-probe seq=1 frame=236 slot=3 tid=19544 gameThread=19544 ctx=0889EA70 producer=07DC25C0 pid=693 producerOwner=032B3970 producerTeam=06B9C350 tracked=00000000 unit=07DC3EC0 uid=703 owner=032B3970 team=06B9C350 vt=00C54BB0 flags=00000000
+online: ai seq=1 frame=237 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=238 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=238 slot=3 kind=205 allow=1
+online: fill seq=1 frame=238 slot=3 kind=205 count=1 ids=[701]
+online: ai seq=1 frame=239 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=240 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=241 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=242 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=243 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=244 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=245 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=246 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=247 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=248 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=249 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=253 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=253 slot=3 kind=214 allow=1
+online: fill seq=1 frame=253 slot=3 kind=214 count=1 ids=[703]
+online: born seq=1 frame=288 slot=2 producer=688 unit=704 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=288 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC43C0 uid=704 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-probe seq=1 frame=288 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC43C0 uid=704 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=289 slot=2 id=704
+online: control seq=1 frame=289 slot=2 why=settle paused=0 count=3 buildings=1 xor=000002CE sum=0000082E ids=[688,702,704]
+online: fog seq=1 frame=301 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=5 born=2 birthThread=19544
+online: born-probe seq=1 frame=308 slot=3 tid=19544 gameThread=19544 ctx=0889EA70 producer=07DC25C0 pid=693 producerOwner=032B3970 producerTeam=06B9C350 tracked=00000000 unit=07DC48C0 uid=705 owner=032B3970 team=06B9C350 vt=00C54BB0 flags=00000000
+online: ai seq=1 frame=309 slot=2 kind=207 allow=1
+online: fill seq=1 frame=309 slot=2 kind=207 count=1 ids=[700]
+online: ai seq=1 frame=310 slot=2 kind=209 allow=1
+online: fill seq=1 frame=310 slot=2 kind=209 count=1 ids=[700]
+online: ai seq=1 frame=310 slot=3 kind=205 allow=1
+online: fill seq=1 frame=310 slot=3 kind=205 count=1 ids=[703]
+online: ai seq=1 frame=310 slot=3 kind=207 allow=1
+online: fill seq=1 frame=310 slot=3 kind=207 count=1 ids=[703]
+online: ai seq=1 frame=311 slot=3 kind=209 allow=1
+online: fill seq=1 frame=311 slot=3 kind=209 count=1 ids=[703]
+online: born seq=1 frame=328 slot=2 producer=688 unit=708 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=328 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC57C0 uid=708 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-probe seq=1 frame=328 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC57C0 uid=708 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=329 slot=2 id=708
+online: control seq=1 frame=329 slot=2 why=settle paused=0 count=4 buildings=1 xor=0000000A sum=00000AF2 ids=[688,702,704,708]
+online: ai seq=1 frame=330 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=331 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=332 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=333 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=334 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=335 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=336 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=337 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=337 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=337 slot=3 kind=214 allow=1
+online: fill seq=1 frame=337 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=338 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=339 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=340 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=341 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=342 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=343 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=344 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=345 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=346 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=347 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=348 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=349 slot=2 kind=205 allow=0 why=reserved-producer
+online: born-probe seq=1 frame=349 slot=3 tid=19544 gameThread=19544 ctx=0889EA70 producer=07DC25C0 pid=693 producerOwner=032B3970 producerTeam=06B9C350 tracked=00000000 unit=06CA0410 uid=709 owner=032B3970 team=06B9C350 vt=00C54BB0 flags=00000000
+online: ai seq=1 frame=350 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=351 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=351 slot=3 kind=205 allow=1
+online: fill seq=1 frame=351 slot=3 kind=205 count=1 ids=[705]
+online: ai seq=1 frame=352 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=353 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=354 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=355 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=356 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=357 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=358 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=359 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=360 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=361 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=362 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=363 slot=2 kind=205 allow=0 why=reserved-producer
+online: inject seq=1 frame=364 slot=2 index=2 group=81 count=3 ids=[702,704,708]
+online: ai seq=1 frame=364 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=364 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=364 slot=3 kind=214 allow=1
+online: fill seq=1 frame=364 slot=3 kind=214 count=1 ids=[709]
+online: ai seq=1 frame=365 slot=2 kind=205 allow=0 why=reserved-producer
+online: dispatch seq=1 frame=366 slot=2 group=81 count=3 ids=[702,704,708]
+online: event seq=1 frame=366 slot=2 group=81 action=release idCount=3
+online: transfer seq=1 frame=366 slot=2 id=702 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: transfer seq=1 frame=366 slot=2 id=704 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: transfer seq=1 frame=366 slot=2 id=708 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: apply seq=1 slot=2 action=release changed=3 skipped=0 failed=0 expired=0
+online: control seq=1 frame=366 slot=2 why=release paused=0 count=1 buildings=1 xor=000002B0 sum=000002B0 ids=[688]
+online: ai seq=1 frame=366 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=367 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=368 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=369 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=370 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=371 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=372 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=372 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=372 slot=2 kind=214 allow=1
+online: fill seq=1 frame=372 slot=2 kind=214 count=1 ids=[702]
+online: ai seq=1 frame=373 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=374 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=375 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=375 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=375 slot=2 kind=214 allow=1
+online: fill seq=1 frame=375 slot=2 kind=214 count=1 ids=[704]
+online: ai seq=1 frame=375 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=375 slot=2 kind=214 allow=1
+online: ai seq=1 frame=376 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=377 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=378 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=378 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=378 slot=2 kind=214 allow=1
+online: fill seq=1 frame=378 slot=2 kind=214 count=1 ids=[704]
+online: ai seq=1 frame=379 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=380 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=381 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=381 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=381 slot=2 kind=214 allow=1
+online: fill seq=1 frame=381 slot=2 kind=214 count=1 ids=[708]
+online: ai seq=1 frame=382 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=383 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=384 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=385 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=386 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=387 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=388 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=389 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=390 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=391 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=392 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=392 slot=3 kind=205 allow=1
+online: fill seq=1 frame=392 slot=3 kind=205 count=1 ids=[709]
+online: ai seq=1 frame=393 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=394 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=395 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=396 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=397 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=398 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=399 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=400 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=401 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=402 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=403 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=404 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=405 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=406 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=407 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=408 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=409 slot=2 kind=205 allow=0 why=reserved-producer
+online: inject seq=1 frame=410 slot=2 index=2 group=81 count=1 ids=[688]
+online: ai seq=1 frame=410 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=411 slot=2 kind=205 allow=0 why=reserved-producer
+online: dispatch seq=1 frame=412 slot=2 group=81 count=1 ids=[688]
+online: event seq=1 frame=412 slot=2 group=81 action=release idCount=1
+online: apply seq=1 slot=2 action=release changed=1 skipped=0 failed=0 expired=0
+online: control seq=1 frame=412 slot=2 why=release paused=0 count=0 buildings=0 xor=00000000 sum=00000000 ids=[]
+online: ai seq=1 frame=412 slot=2 kind=205 allow=1
+online: fill seq=1 frame=412 slot=2 kind=205 count=1 ids=[708]
+online: ai seq=1 frame=412 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=412 slot=3 kind=214 allow=1
+online: fill seq=1 frame=412 slot=3 kind=214 count=1 ids=[710]
+online: inject seq=1 frame=434 slot=2 index=2 group=80 count=1 ids=[688]
+online: dispatch seq=1 frame=436 slot=2 group=80 count=1 ids=[688]
+online: event seq=1 frame=436 slot=2 group=80 action=reserve idCount=1
+online: apply seq=1 slot=2 action=reserve changed=1 skipped=0 failed=0 expired=0
+online: control seq=1 frame=436 slot=2 why=reserve paused=0 count=1 buildings=1 xor=000002B0 sum=000002B0 ids=[688]
+online: ai seq=1 frame=447 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=447 slot=3 kind=20D allow=1
+online: fill seq=1 frame=447 slot=3 kind=20D count=1 ids=[703]
+online: ai seq=1 frame=450 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=450 slot=2 kind=20D allow=1
+online: fill seq=1 frame=450 slot=2 kind=20D count=1 ids=[700]
+online: ai seq=1 frame=451 slot=3 kind=1F5 allow=2 why=selection
+online: born seq=1 frame=451 slot=2 producer=688 unit=711 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=451 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=06C9DC10 uid=711 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=452 slot=2 id=711
+online: control seq=1 frame=452 slot=2 why=settle paused=0 count=2 buildings=1 xor=00000077 sum=00000577 ids=[688,711]
+online: ai seq=1 frame=454 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=455 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=458 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=459 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=462 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=463 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=466 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=466 slot=2 kind=1FE allow=1
+online: fill seq=1 frame=466 slot=2 kind=1FE count=1 ids=[700]
+online: ai seq=1 frame=467 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=471 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=475 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=479 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=483 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=487 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=491 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=495 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=499 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=503 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=507 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=511 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=515 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=519 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=523 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=526 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=527 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=530 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=531 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=534 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=535 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=538 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=539 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=542 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=543 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=549 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=549 slot=2 kind=214 allow=1
+online: fill seq=1 frame=549 slot=2 kind=214 count=1 ids=[700]
+online: ai seq=1 frame=554 slot=3 kind=205 allow=1
+online: fill seq=1 frame=554 slot=3 kind=205 count=0 ids=[]
+online: ai seq=1 frame=576 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=576 slot=2 kind=214 allow=1
+online: fill seq=1 frame=576 slot=2 kind=214 count=2 ids=[702,708]
+online: ai seq=1 frame=578 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=578 slot=2 kind=20D allow=1
+online: fill seq=1 frame=578 slot=2 kind=20D count=1 ids=[700]
+online: ai seq=1 frame=579 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=579 slot=3 kind=20D allow=1
+online: fill seq=1 frame=579 slot=3 kind=20D count=1 ids=[709]
+online: ai seq=1 frame=582 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=582 slot=2 kind=214 allow=1
+online: fill seq=1 frame=582 slot=2 kind=214 count=1 ids=[700]
+online: ai seq=1 frame=583 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=583 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=583 slot=3 kind=20D allow=1
+online: fill seq=1 frame=583 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=587 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=587 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=591 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=591 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=595 slot=3 kind=205 allow=1
+online: fill seq=1 frame=595 slot=3 kind=205 count=1 ids=[705]
+online: ai seq=1 frame=595 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=595 slot=3 kind=214 allow=1
+online: fill seq=1 frame=595 slot=3 kind=214 count=1 ids=[709]
+online: ai seq=1 frame=595 slot=3 kind=1F5 allow=2 why=selection
+online: fog seq=1 frame=601 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=12 born=4 birthThread=19544
+online: ai seq=1 frame=603 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=603 slot=3 kind=20D allow=1
+online: fill seq=1 frame=603 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=607 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=610 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=610 slot=2 kind=20D allow=1
+online: fill seq=1 frame=610 slot=2 kind=20D count=1 ids=[704]
+online: ai seq=1 frame=610 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=610 slot=3 kind=214 allow=1
+online: fill seq=1 frame=610 slot=3 kind=214 count=1 ids=[713]
+online: ai seq=1 frame=611 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=611 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=611 slot=3 kind=20D allow=1
+online: fill seq=1 frame=611 slot=3 kind=20D count=1 ids=[710]
+online: ai seq=1 frame=612 slot=2 kind=207 allow=1
+online: fill seq=1 frame=612 slot=2 kind=207 count=1 ids=[704]
+online: born seq=1 frame=612 slot=2 producer=688 unit=716 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=612 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=06C9EB10 uid=716 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=613 slot=2 id=716
+online: control seq=1 frame=613 slot=2 why=settle paused=0 count=3 buildings=1 xor=000002BB sum=00000843 ids=[688,711,716]
+online: ai seq=1 frame=613 slot=2 kind=209 allow=1
+online: fill seq=1 frame=613 slot=2 kind=209 count=1 ids=[704]
+online: ai seq=1 frame=613 slot=3 kind=207 allow=1
+online: fill seq=1 frame=613 slot=3 kind=207 count=1 ids=[710]
+online: ai seq=1 frame=614 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=614 slot=2 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=614 slot=2 kind=214 allow=1
+online: fill seq=1 frame=614 slot=2 kind=214 count=1 ids=[704]
+online: ai seq=1 frame=614 slot=3 kind=209 allow=1
+online: fill seq=1 frame=614 slot=3 kind=209 count=1 ids=[710]
+online: ai seq=1 frame=615 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=615 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=615 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=616 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=616 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=616 slot=3 kind=214 allow=1
+online: fill seq=1 frame=616 slot=3 kind=214 count=1 ids=[713]
+online: ai seq=1 frame=617 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=618 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=619 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=619 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=619 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=620 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=621 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=622 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=622 slot=2 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=622 slot=2 kind=1FE allow=1
+online: fill seq=1 frame=622 slot=2 kind=1FE count=1 ids=[702]
+online: ai seq=1 frame=623 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=623 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=623 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=624 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=625 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=626 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=627 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=627 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=627 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=628 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=629 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=630 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=631 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=631 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=631 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=632 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=633 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=634 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=635 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=635 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=636 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=636 slot=3 kind=205 allow=1
+online: fill seq=1 frame=636 slot=3 kind=205 count=1 ids=[705]
+online: ai seq=1 frame=637 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=637 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=637 slot=3 kind=214 allow=1
+online: fill seq=1 frame=637 slot=3 kind=214 count=2 ids=[710,709]
+online: ai seq=1 frame=638 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=639 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=639 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=639 slot=3 kind=20D allow=1
+online: fill seq=1 frame=639 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=640 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=641 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=642 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=643 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=643 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=644 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=645 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=646 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=647 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=647 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=648 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=649 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=649 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=649 slot=3 kind=214 allow=1
+online: fill seq=1 frame=649 slot=3 kind=214 count=1 ids=[724]
+online: ai seq=1 frame=650 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=651 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=651 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=652 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=653 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=654 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=655 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=655 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=655 slot=3 kind=214 allow=1
+online: fill seq=1 frame=655 slot=3 kind=214 count=1 ids=[701]
+online: ai seq=1 frame=655 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=656 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=657 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=658 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=659 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=659 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=660 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=661 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=662 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=663 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=663 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=664 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=665 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=666 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=667 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=667 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=668 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=669 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=670 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=671 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=671 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=672 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=673 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=674 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=675 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=675 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=676 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=676 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=676 slot=3 kind=214 allow=1
+online: fill seq=1 frame=676 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=677 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=678 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=679 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=679 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=679 slot=3 kind=214 allow=1
+online: fill seq=1 frame=679 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=679 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=679 slot=3 kind=20D allow=1
+online: fill seq=1 frame=679 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=680 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=681 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=682 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=683 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=683 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=684 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=685 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=686 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=687 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=687 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=688 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=689 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=690 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=691 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=691 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=691 slot=3 kind=1FE allow=1
+online: fill seq=1 frame=691 slot=3 kind=1FE count=1 ids=[709]
+online: ai seq=1 frame=691 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=692 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=693 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=694 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=695 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=695 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=696 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=697 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=698 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=699 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=699 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=700 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=701 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=702 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=703 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=703 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=704 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=705 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=706 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=707 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=707 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=708 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=709 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=710 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=711 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=711 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=711 slot=3 kind=20D allow=1
+online: fill seq=1 frame=711 slot=3 kind=20D count=1 ids=[724]
+online: ai seq=1 frame=711 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=712 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=713 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=714 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=715 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=715 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=715 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=716 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=717 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=718 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=719 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=719 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=719 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=720 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=721 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=722 slot=2 kind=205 allow=0 why=reserved-producer
+online: ai seq=1 frame=722 slot=3 kind=205 allow=1
+online: fill seq=1 frame=722 slot=3 kind=205 count=1 ids=[705]
+online: ai seq=1 frame=723 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=723 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=727 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=727 slot=3 kind=1F5 allow=2 why=selection
+online: fill seq=1 frame=730 slot=2 kind=1FE count=1 ids=[708]
+online: ai seq=1 frame=731 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=731 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=735 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=735 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=739 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=739 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=743 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=743 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=747 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=747 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=751 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=751 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=754 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=754 slot=3 kind=214 allow=1
+online: fill seq=1 frame=754 slot=3 kind=214 count=2 ids=[710,709]
+online: ai seq=1 frame=754 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=754 slot=3 kind=214 allow=1
+online: fill seq=1 frame=754 slot=3 kind=214 count=1 ids=[740]
+online: ai seq=1 frame=755 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=755 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=757 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=757 slot=3 kind=214 allow=1
+online: fill seq=1 frame=757 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=757 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=757 slot=3 kind=214 allow=1
+online: fill seq=1 frame=757 slot=3 kind=214 count=2 ids=[710,709]
+online: ai seq=1 frame=759 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=759 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=759 slot=3 kind=20D allow=1
+online: fill seq=1 frame=759 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=760 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=760 slot=3 kind=214 allow=1
+online: fill seq=1 frame=760 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=760 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=760 slot=3 kind=214 allow=1
+online: fill seq=1 frame=760 slot=3 kind=214 count=2 ids=[710,709]
+online: ai seq=1 frame=763 slot=3 kind=205 allow=1
+online: fill seq=1 frame=763 slot=3 kind=205 count=2 ids=[710,709]
+online: ai seq=1 frame=763 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=763 slot=3 kind=214 allow=1
+online: fill seq=1 frame=763 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=763 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=763 slot=3 kind=214 allow=1
+online: fill seq=1 frame=763 slot=3 kind=214 count=2 ids=[710,709]
+online: ai seq=1 frame=763 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=763 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=763 slot=3 kind=20D allow=1
+online: fill seq=1 frame=763 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=766 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=766 slot=3 kind=214 allow=1
+online: fill seq=1 frame=766 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=767 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=767 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=767 slot=3 kind=20D allow=1
+online: fill seq=1 frame=767 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=769 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=769 slot=3 kind=214 allow=1
+online: fill seq=1 frame=769 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=769 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=769 slot=3 kind=214 allow=1
+online: fill seq=1 frame=769 slot=3 kind=214 count=1 ids=[751]
+online: ai seq=1 frame=771 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=771 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=771 slot=3 kind=20D allow=1
+online: fill seq=1 frame=771 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=772 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=772 slot=3 kind=214 allow=1
+online: fill seq=1 frame=772 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=775 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=775 slot=3 kind=214 allow=1
+online: fill seq=1 frame=775 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=775 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=775 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=775 slot=3 kind=20D allow=1
+online: fill seq=1 frame=775 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=778 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=778 slot=3 kind=214 allow=1
+online: fill seq=1 frame=778 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=778 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=778 slot=3 kind=214 allow=1
+online: fill seq=1 frame=778 slot=3 kind=214 count=1 ids=[751]
+online: ai seq=1 frame=779 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=779 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=779 slot=3 kind=20D allow=1
+online: fill seq=1 frame=779 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=781 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=781 slot=3 kind=214 allow=1
+online: fill seq=1 frame=781 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=783 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=783 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=783 slot=3 kind=20D allow=1
+online: fill seq=1 frame=783 slot=3 kind=20D count=1 ids=[705]
+online: ai seq=1 frame=784 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=784 slot=3 kind=214 allow=1
+online: fill seq=1 frame=784 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=787 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=787 slot=3 kind=214 allow=1
+online: fill seq=1 frame=787 slot=3 kind=214 count=1 ids=[705]
+online: ai seq=1 frame=787 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=791 slot=3 kind=1F5 allow=2 why=selection
+online: fill seq=1 frame=792 slot=2 kind=214 count=1 ids=[708]
+online: ai seq=1 frame=795 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=799 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=799 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=799 slot=3 kind=20D allow=1
+online: fill seq=1 frame=799 slot=3 kind=20D count=1 ids=[740]
+online: ai seq=1 frame=803 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=803 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=803 slot=3 kind=20D allow=1
+online: fill seq=1 frame=803 slot=3 kind=20D count=1 ids=[751]
+online: ai seq=1 frame=803 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=807 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=807 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=807 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=811 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=811 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=811 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=815 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=815 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=815 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=819 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=819 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=819 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=823 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=823 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=823 slot=3 kind=1FE allow=1
+online: fill seq=1 frame=823 slot=3 kind=1FE count=1 ids=[751]
+online: ai seq=1 frame=823 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=827 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=827 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=831 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=831 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=835 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=835 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=839 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=839 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=843 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=843 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=847 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=847 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=849 slot=3 kind=205 allow=1
+online: fill seq=1 frame=849 slot=3 kind=205 count=1 ids=[740]
+online: ai seq=1 frame=851 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=851 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=855 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=855 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=859 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=859 slot=3 kind=214 allow=1
+online: fill seq=1 frame=859 slot=3 kind=214 count=1 ids=[713]
+online: ai seq=1 frame=859 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=859 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=863 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=863 slot=3 kind=1F5 allow=2 why=selection
+online: ai seq=1 frame=865 slot=3 kind=1FB allow=2 why=selection
+online: ai seq=1 frame=865 slot=3 kind=214 allow=1
+online: fill seq=1 frame=865 slot=3 kind=214 count=1 ids=[740]
+online: fill seq=1 frame=867 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=867 slot=3 kind=20D count=1 ids=[740]
+online: fill seq=1 frame=870 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=873 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=876 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=879 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=879 slot=3 kind=20D count=1 ids=[755]
+online: fill seq=1 frame=880 slot=3 kind=214 count=1 ids=[755]
+online: fill seq=1 frame=882 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=883 slot=3 kind=20D count=1 ids=[755]
+online: fill seq=1 frame=885 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=888 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=891 slot=2 kind=214 count=1 ids=[708]
+online: fill seq=1 frame=894 slot=2 kind=214 count=1 ids=[708]
+online: fog seq=1 frame=901 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=17 born=5 birthThread=19544
+online: fill seq=1 frame=901 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=901 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=901 slot=3 kind=214 count=1 ids=[740]
+online: fill seq=1 frame=901 slot=3 kind=214 count=1 ids=[755]
+online: fill seq=1 frame=912 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=915 slot=2 kind=207 count=1 ids=[700]
+online: fill seq=1 frame=916 slot=2 kind=209 count=1 ids=[700]
+online: fill seq=1 frame=916 slot=3 kind=207 count=1 ids=[755]
+online: fill seq=1 frame=916 slot=3 kind=22C count=1 ids=[712]
+online: fill seq=1 frame=917 slot=3 kind=209 count=1 ids=[712]
+online: fill seq=1 frame=934 slot=2 kind=214 count=1 ids=[714]
+online: fill seq=1 frame=938 slot=2 kind=212 count=1 ids=[714]
+online: fill seq=1 frame=938 slot=2 kind=214 count=1 ids=[714]
+online: fill seq=1 frame=948 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=954 slot=2 kind=212 count=1 ids=[714]
+online: fill seq=1 frame=964 slot=3 kind=214 count=1 ids=[764]
+online: fill seq=1 frame=990 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=995 slot=3 kind=20D count=1 ids=[710]
+online: fill seq=1 frame=995 slot=3 kind=20D count=1 ids=[709]
+online: fill seq=1 frame=1003 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1006 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=1015 slot=3 kind=1FE count=1 ids=[710]
+online: fill seq=1 frame=1046 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=1047 slot=3 kind=20D count=1 ids=[713]
+online: fill seq=1 frame=1050 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1062 slot=2 kind=1FE count=1 ids=[704]
+online: fill seq=1 frame=1068 slot=2 kind=207 count=1 ids=[704]
+online: fill seq=1 frame=1069 slot=2 kind=209 count=1 ids=[704]
+online: fill seq=1 frame=1069 slot=3 kind=207 count=1 ids=[713]
+online: fill seq=1 frame=1070 slot=3 kind=209 count=1 ids=[713]
+online: fill seq=1 frame=1072 slot=3 kind=214 count=2 ids=[724,751]
+online: fill seq=1 frame=1090 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=1095 slot=3 kind=20D count=1 ids=[705]
+online: fill seq=1 frame=1103 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1106 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1107 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1111 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1115 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1119 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1123 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1127 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1131 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1135 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1139 slot=3 kind=214 count=1 ids=[713]
+online: fill seq=1 frame=1146 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=1147 slot=3 kind=20D count=1 ids=[705]
+online: fill seq=1 frame=1198 slot=2 kind=214 count=1 ids=[704]
+online: fog seq=1 frame=1201 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=18 born=5 birthThread=19544
+online: fill seq=1 frame=1239 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=1239 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=1251 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1251 slot=3 kind=1FE count=1 ids=[724]
+online: fill seq=1 frame=1307 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=1310 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=1311 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=1311 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=1312 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=1312 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=1315 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=1326 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=1347 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=1354 slot=3 kind=205 count=1 ids=[751]
+online: fill seq=1 frame=1357 slot=3 kind=207 count=1 ids=[751]
+online: fill seq=1 frame=1358 slot=3 kind=209 count=1 ids=[751]
+online: fill seq=1 frame=1367 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=1368 slot=2 kind=207 count=1 ids=[700]
+online: fill seq=1 frame=1369 slot=2 kind=209 count=1 ids=[700]
+online: fill seq=1 frame=1370 slot=2 kind=205 count=1 ids=[700]
+online: fill seq=1 frame=1388 slot=3 kind=207 count=1 ids=[724]
+online: fill seq=1 frame=1389 slot=3 kind=209 count=1 ids=[724]
+online: fill seq=1 frame=1394 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1402 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1404 slot=3 kind=205 count=1 ids=[786]
+online: fill seq=1 frame=1408 slot=3 kind=210 count=1 ids=[712]
+online: fill seq=1 frame=1426 slot=3 kind=205 count=0 ids=[]
+online: fill seq=1 frame=1435 slot=2 kind=207 count=1 ids=[700]
+online: fill seq=1 frame=1436 slot=2 kind=209 count=1 ids=[700]
+online: fill seq=1 frame=1436 slot=2 kind=205 count=1 ids=[700]
+online: fill seq=1 frame=1445 slot=3 kind=205 count=0 ids=[]
+online: fill seq=1 frame=1453 slot=3 kind=214 count=1 ids=[788]
+online: fill seq=1 frame=1462 slot=3 kind=214 count=3 ids=[740,755,764]
+online: inject seq=1 frame=1466 slot=2 index=2 group=80 count=1 ids=[765]
+online: fill seq=1 frame=1466 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=1467 slot=3 kind=20D count=1 ids=[740]
+online: fill seq=1 frame=1467 slot=3 kind=20D count=1 ids=[755]
+online: fill seq=1 frame=1467 slot=3 kind=20D count=1 ids=[764]
+online: dispatch seq=1 frame=1468 slot=2 group=80 count=1 ids=[765]
+online: event seq=1 frame=1468 slot=2 group=80 action=reserve idCount=1
+online: apply seq=1 slot=2 action=reserve changed=1 skipped=0 failed=0 expired=0
+online: control seq=1 frame=1468 slot=2 why=reserve paused=0 count=2 buildings=2 xor=0000004D sum=000005AD ids=[688,765]
+online: fill seq=1 frame=1486 slot=3 kind=205 count=1 ids=[764]
+online: fog seq=1 frame=1501 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=21 born=5 birthThread=19544
+online: fill seq=1 frame=1501 slot=3 kind=214 count=1 ids=[791]
+online: fill seq=1 frame=1507 slot=3 kind=214 count=1 ids=[791]
+online: fill seq=1 frame=1522 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=1524 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1527 slot=3 kind=205 count=1 ids=[764]
+online: fill seq=1 frame=1543 slot=3 kind=214 count=1 ids=[797]
+online: fill seq=1 frame=1549 slot=3 kind=214 count=1 ids=[797]
+online: fill seq=1 frame=1550 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=1568 slot=3 kind=205 count=1 ids=[764]
+online: fill seq=1 frame=1588 slot=2 kind=207 count=1 ids=[704]
+online: fill seq=1 frame=1589 slot=2 kind=209 count=1 ids=[704]
+online: fill seq=1 frame=1617 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=1674 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=1675 slot=3 kind=20D count=1 ids=[788]
+online: fill seq=1 frame=1681 slot=3 kind=22C count=1 ids=[809]
+online: fill seq=1 frame=1709 slot=3 kind=207 count=1 ids=[788]
+online: fill seq=1 frame=1710 slot=3 kind=209 count=1 ids=[788]
+online: fill seq=1 frame=1710 slot=3 kind=205 count=1 ids=[788]
+online: born seq=1 frame=1736 slot=2 producer=688 unit=811 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=1736 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC89C0 uid=811 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=1737 slot=2 id=811
+online: control seq=1 frame=1737 slot=2 why=settle paused=0 count=3 buildings=2 xor=00000366 sum=000008D8 ids=[688,765,811]
+online: fill seq=1 frame=1746 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=1747 slot=3 kind=20D count=1 ids=[788]
+online: fill seq=1 frame=1767 slot=2 kind=207 count=1 ids=[700]
+online: fill seq=1 frame=1768 slot=2 kind=209 count=1 ids=[700]
+online: fill seq=1 frame=1770 slot=2 kind=1FE count=1 ids=[700]
+online: born seq=1 frame=1776 slot=2 producer=688 unit=813 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=1776 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC93C0 uid=813 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=1777 slot=2 id=813
+online: control seq=1 frame=1777 slot=2 why=settle paused=0 count=4 buildings=2 xor=0000004B sum=00000C05 ids=[688,765,811,813]
+online: fog seq=1 frame=1801 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=27 born=7 birthThread=19544
+online: born seq=1 frame=1816 slot=2 producer=688 unit=814 team=06B9BE50 transfer=1
+online: born-ctx seq=1 frame=1816 slot=2 tid=19544 gameThread=19544 ctx=08895810 producer=07DC16C0 pid=688 producerOwner=032B2610 producerTeam=06B9BE50 tracked=00000000 unit=07DC98C0 uid=814 owner=032B2610 team=06B9BE50 vt=00C54BB0 flags=00000000
+online: born-settled seq=1 frame=1817 slot=2 id=814
+online: control seq=1 frame=1817 slot=2 why=settle paused=0 count=5 buildings=2 xor=00000365 sum=00000F33 ids=[688,765,811,813,814]
+online: fill seq=1 frame=1825 slot=3 kind=205 count=1 ids=[788]
+online: inject seq=1 frame=1846 slot=2 index=2 group=81 count=5 ids=[814,700,704,813,811]
+online: dispatch seq=1 frame=1848 slot=2 group=81 count=5 ids=[814,700,704,813,811]
+online: event seq=1 frame=1848 slot=2 group=81 action=release idCount=5
+online: transfer seq=1 frame=1848 slot=2 id=814 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: transfer seq=1 frame=1848 slot=2 id=813 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: transfer seq=1 frame=1848 slot=2 id=811 give=1 before=06B9AF50 target=06B9BE50 actual=06B9BE50 ok=1
+online: apply seq=1 slot=2 action=release changed=3 skipped=2 failed=0 expired=0
+online: control seq=1 frame=1848 slot=2 why=release paused=0 count=2 buildings=2 xor=0000004D sum=000005AD ids=[688,765]
+online: fill seq=1 frame=1848 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1848 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=1849 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1852 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1855 slot=3 kind=214 count=1 ids=[786]
+online: born seq=1 frame=1856 slot=2 producer=688 unit=819 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=1857 slot=2 id=819
+online: control seq=1 frame=1857 slot=2 why=settle paused=0 count=3 buildings=2 xor=0000037E sum=000008E0 ids=[688,765,819]
+online: fill seq=1 frame=1858 slot=3 kind=214 count=1 ids=[786]
+online: inject seq=1 frame=1859 slot=2 index=2 group=81 count=5 ids=[814,700,704,813,811]
+online: fill seq=1 frame=1859 slot=3 kind=20D count=1 ids=[786]
+online: fill seq=1 frame=1860 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=1860 slot=2 kind=214 count=1 ids=[704]
+online: dispatch seq=1 frame=1861 slot=2 group=81 count=5 ids=[814,700,704,813,811]
+online: event seq=1 frame=1861 slot=2 group=81 action=release idCount=5
+online: apply seq=1 slot=2 action=release changed=0 skipped=5 failed=0 expired=0
+online: control seq=1 frame=1861 slot=2 why=release paused=0 count=3 buildings=2 xor=0000037E sum=000008E0 ids=[688,765,819]
+online: fill seq=1 frame=1863 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=1863 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=1863 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=1864 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=1864 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=1882 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1885 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1888 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1891 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1894 slot=3 kind=200 count=1 ids=[809]
+online: born seq=1 frame=1896 slot=2 producer=688 unit=820 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=1897 slot=2 id=820
+online: control seq=1 frame=1897 slot=2 why=settle paused=0 count=4 buildings=2 xor=0000004A sum=00000C14 ids=[688,765,819,820]
+online: fill seq=1 frame=1897 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1899 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1900 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1903 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1906 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1909 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1912 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1915 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1918 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1919 slot=3 kind=1FE count=1 ids=[786]
+online: fill seq=1 frame=1921 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1923 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1924 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1927 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1927 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1930 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1931 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1933 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1935 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1936 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1939 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1939 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1942 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1943 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1945 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1947 slot=3 kind=214 count=1 ids=[786]
+online: fill seq=1 frame=1948 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1951 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1954 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1957 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1960 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1960 slot=3 kind=22C count=1 ids=[809]
+online: fill seq=1 frame=1962 slot=3 kind=205 count=1 ids=[809]
+online: fill seq=1 frame=1963 slot=3 kind=200 count=1 ids=[809]
+online: fill seq=1 frame=1993 slot=3 kind=214 count=1 ids=[791]
+online: fill seq=1 frame=2010 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=2011 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2031 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=2034 slot=2 kind=214 count=1 ids=[700]
+online: born seq=1 frame=2061 slot=2 producer=765 unit=825 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2062 slot=2 id=825
+online: control seq=1 frame=2062 slot=2 why=settle paused=0 count=5 buildings=2 xor=00000373 sum=00000F4D ids=[688,765,819,820,825]
+online: fill seq=1 frame=2065 slot=3 kind=207 count=1 ids=[751]
+online: fill seq=1 frame=2066 slot=3 kind=209 count=1 ids=[751]
+online: fill seq=1 frame=2066 slot=3 kind=205 count=1 ids=[751]
+online: fill seq=1 frame=2082 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=2083 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2086 slot=3 kind=22C count=1 ids=[823]
+online: fill seq=1 frame=2087 slot=3 kind=1FE count=1 ids=[823]
+online: fill seq=1 frame=2089 slot=3 kind=214 count=1 ids=[797]
+online: fill seq=1 frame=2094 slot=2 kind=20D count=1 ids=[813]
+online: fog seq=1 frame=2101 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=34 born=11 birthThread=19544
+online: fill seq=1 frame=2114 slot=2 kind=1FE count=1 ids=[813]
+online: fill seq=1 frame=2114 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2118 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2122 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2123 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2126 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2127 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2130 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2131 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2134 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2135 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2138 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2139 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2142 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2143 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2147 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2151 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2155 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2159 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2163 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2167 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2171 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2175 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2179 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2183 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2186 slot=2 kind=20D count=1 ids=[811]
+online: fill seq=1 frame=2186 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=2187 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2187 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=2191 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2194 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=2195 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=2214 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=2215 slot=3 kind=20D count=1 ids=[724]
+online: born seq=1 frame=2222 slot=2 producer=765 unit=829 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2223 slot=2 id=829
+online: control seq=1 frame=2223 slot=2 why=settle paused=0 count=6 buildings=2 xor=0000004E sum=0000128A ids=[688,765,819,820,825,829]
+online: fill seq=1 frame=2235 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2246 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2266 slot=3 kind=214 count=1 ids=[791]
+online: fill seq=1 frame=2329 slot=3 kind=22C count=2 ids=[823,828]
+online: fill seq=1 frame=2331 slot=3 kind=1FE count=1 ids=[751]
+online: fill seq=1 frame=2334 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2335 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2338 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2339 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2342 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2343 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2344 slot=3 kind=205 count=1 ids=[751]
+online: fill seq=1 frame=2346 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2347 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2350 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2351 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2354 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2355 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2358 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2359 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2362 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2366 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2370 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2374 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2378 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2382 slot=2 kind=214 count=1 ids=[814]
+online: born seq=1 frame=2383 slot=2 producer=765 unit=831 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2384 slot=2 id=831
+online: control seq=1 frame=2384 slot=2 why=settle paused=0 count=7 buildings=2 xor=00000371 sum=000015C9 ids=[688,765,819,820,825,829,831]
+online: fill seq=1 frame=2386 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2390 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2394 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2398 slot=2 kind=214 count=1 ids=[814]
+online: fog seq=1 frame=2401 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=37 born=13 birthThread=19544
+online: fill seq=1 frame=2402 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2403 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=2404 slot=3 kind=214 count=1 ids=[797]
+online: fill seq=1 frame=2406 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=2406 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2410 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2414 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2418 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2422 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2426 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2430 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2434 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2438 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2442 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2446 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2450 slot=2 kind=214 count=1 ids=[814]
+online: fill seq=1 frame=2454 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=2464 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2473 slot=3 kind=22C count=1 ids=[821]
+online: fill seq=1 frame=2481 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=2482 slot=2 kind=20D count=1 ids=[704]
+online: fill seq=1 frame=2483 slot=3 kind=20D count=1 ids=[724]
+online: fill seq=1 frame=2499 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2502 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2502 slot=2 kind=1FE count=1 ids=[704]
+online: fill seq=1 frame=2503 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2506 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=2507 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2511 slot=3 kind=205 count=1 ids=[724]
+online: fill seq=1 frame=2511 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2515 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2519 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2523 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2527 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2531 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2534 slot=2 kind=20D count=1 ids=[811]
+online: fill seq=1 frame=2535 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2539 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2543 slot=3 kind=214 count=1 ids=[724]
+online: born seq=1 frame=2544 slot=2 producer=765 unit=833 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2545 slot=2 id=833
+online: control seq=1 frame=2545 slot=2 why=settle paused=0 count=8 buildings=2 xor=00000030 sum=0000190A ids=[688,765,819,820,825,829,831,833]
+online: fill seq=1 frame=2547 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2551 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2555 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2559 slot=3 kind=214 count=1 ids=[724]
+online: fill seq=1 frame=2565 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=2565 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=2574 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=2583 slot=3 kind=214 count=1 ids=[791]
+online: fill seq=1 frame=2599 slot=3 kind=22C count=3 ids=[823,828,830]
+online: fill seq=1 frame=2614 slot=3 kind=22C count=3 ids=[823,828,830]
+online: fill seq=1 frame=2646 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=2647 slot=3 kind=20D count=1 ids=[751]
+online: fill seq=1 frame=2650 slot=2 kind=20D count=1 ids=[811]
+online: fill seq=1 frame=2650 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=2651 slot=3 kind=214 count=1 ids=[751]
+online: fill seq=1 frame=2657 slot=3 kind=205 count=1 ids=[751]
+online: fill seq=1 frame=2658 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=2665 slot=3 kind=22C count=1 ids=[847]
+online: fog seq=1 frame=2701 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=39 born=14 birthThread=19544
+online: born seq=1 frame=2705 slot=2 producer=765 unit=858 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2706 slot=2 id=858
+online: control seq=1 frame=2706 slot=2 why=settle paused=0 count=9 buildings=2 xor=0000036A sum=00001C64 ids=[688,765,819,820,825,829,831,833,858]
+online: fill seq=1 frame=2758 slot=2 kind=20D count=1 ids=[813]
+online: fill seq=1 frame=2808 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=2810 slot=2 kind=1FE count=1 ids=[811]
+online: fill seq=1 frame=2844 slot=2 kind=214 count=1 ids=[700]
+online: born seq=1 frame=2866 slot=2 producer=765 unit=924 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=2867 slot=2 id=924
+online: control seq=1 frame=2867 slot=2 why=settle paused=0 count=10 buildings=2 xor=000000F6 sum=00002000 ids=[688,765,819,820,825,829,831,833,858,924]
+online: fill seq=1 frame=2889 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=2940 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=2954 slot=2 kind=20D count=1 ids=[700]
+online: fill seq=1 frame=2978 slot=2 kind=1FE count=1 ids=[700]
+online: fog seq=1 frame=3001 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=44 born=16 birthThread=19544
+online: born seq=1 frame=3027 slot=2 producer=765 unit=956 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=3028 slot=2 id=956
+online: control seq=1 frame=3028 slot=2 why=settle paused=0 count=11 buildings=2 xor=0000034A sum=000023BC ids=[688,765,819,820,825,829,831,833,858,924,956]
+online: fill seq=1 frame=3038 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=3060 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=3142 slot=2 kind=214 count=1 ids=[813]
+online: born seq=1 frame=3188 slot=2 producer=765 unit=1125 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=3189 slot=2 id=1125
+online: control seq=1 frame=3189 slot=2 why=settle paused=0 count=12 buildings=2 xor=0000072F sum=00002821 ids=[688,765,819,820,825,829,831,833,858,924,956,1125]
+online: fill seq=1 frame=3238 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=3258 slot=2 kind=1FE count=1 ids=[813]
+online: fill seq=1 frame=3262 slot=2 kind=214 count=1 ids=[813]
+online: fill seq=1 frame=3266 slot=2 kind=214 count=1 ids=[813]
+online: fog seq=1 frame=3301 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=49 born=18 birthThread=19544
+online: fill seq=1 frame=3318 slot=2 kind=214 count=1 ids=[811]
+online: born seq=1 frame=3349 slot=2 producer=765 unit=1266 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=3350 slot=2 id=1266
+online: control seq=1 frame=3350 slot=2 why=settle paused=0 count=13 buildings=2 xor=000003DD sum=00002D13 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266]
+online: fill seq=1 frame=3438 slot=2 kind=22C count=1 ids=[1304]
+online: fill seq=1 frame=3446 slot=2 kind=20D count=1 ids=[1304]
+online: born seq=1 frame=3510 slot=2 producer=765 unit=1317 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=3511 slot=2 id=1317
+online: control seq=1 frame=3511 slot=2 why=settle paused=0 count=14 buildings=2 xor=000006F8 sum=00003238 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317]
+online: fog seq=1 frame=3601 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=53 born=20 birthThread=19544
+online: fill seq=1 frame=3605 slot=2 kind=207 count=0 ids=[]
+online: fill seq=1 frame=3606 slot=2 kind=209 count=0 ids=[]
+online: fill seq=1 frame=3699 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=3702 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=3705 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=3717 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=3720 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=3723 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=3870 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=3882 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=3886 slot=2 kind=214 count=1 ids=[704]
+online: fog seq=1 frame=3901 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=55 born=20 birthThread=19544
+online: fog seq=1 frame=4201 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=58 born=20 birthThread=19544
+online: fill seq=1 frame=4431 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4434 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4437 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4443 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4444 slot=2 kind=205 count=1 ids=[811]
+online: fill seq=1 frame=4446 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4449 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4452 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4464 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4467 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4470 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4473 slot=2 kind=214 count=1 ids=[704]
+online: fog seq=1 frame=4501 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=62 born=20 birthThread=19544
+online: fill seq=1 frame=4586 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4598 slot=2 kind=214 count=1 ids=[811]
+online: born seq=1 frame=4634 slot=2 producer=688 unit=1922 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4635 slot=2 id=1922
+online: control seq=1 frame=4635 slot=2 why=settle paused=0 count=15 buildings=2 xor=0000017A sum=000039BA ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922]
+online: fill seq=1 frame=4638 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4671 slot=2 kind=205 count=1 ids=[704]
+online: born seq=1 frame=4674 slot=2 producer=688 unit=1927 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4675 slot=2 id=1927
+online: control seq=1 frame=4675 slot=2 why=settle paused=0 count=16 buildings=2 xor=000006FD sum=00004141 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927]
+online: born seq=1 frame=4714 slot=2 producer=688 unit=1929 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4715 slot=2 id=1929
+online: control seq=1 frame=4715 slot=2 why=settle paused=0 count=17 buildings=2 xor=00000174 sum=000048CA ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=4716 slot=2 kind=22C count=1 ids=[1926]
+online: born seq=1 frame=4754 slot=2 producer=688 unit=1930 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4755 slot=2 id=1930
+online: control seq=1 frame=4755 slot=2 why=settle paused=0 count=18 buildings=2 xor=000006FE sum=00005054 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=4764 slot=2 kind=228 count=1 ids=[1926]
+online: born seq=1 frame=4794 slot=2 producer=688 unit=1947 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4795 slot=2 id=1947
+online: control seq=1 frame=4795 slot=2 why=settle paused=0 count=19 buildings=2 xor=00000165 sum=000057EF ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fog seq=1 frame=4801 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=72 born=25 birthThread=19544
+online: fill seq=1 frame=4833 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=4836 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=4839 slot=2 kind=22C count=1 ids=[1926]
+online: born seq=1 frame=4890 slot=2 producer=688 unit=2016 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4891 slot=2 id=2016
+online: control seq=1 frame=4891 slot=2 why=settle paused=0 count=20 buildings=2 xor=00000685 sum=00005FCF ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=4893 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4896 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4899 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=4908 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4911 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=4914 slot=2 kind=214 count=1 ids=[811]
+online: born seq=1 frame=4930 slot=2 producer=688 unit=2030 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=4931 slot=2 id=2030
+online: control seq=1 frame=4931 slot=2 why=settle paused=0 count=21 buildings=2 xor=0000016B sum=000067BD ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=4942 slot=2 kind=22C count=1 ids=[811]
+online: fill seq=1 frame=4946 slot=2 kind=20D count=1 ids=[2035]
+online: fill seq=1 frame=4947 slot=2 kind=214 count=1 ids=[2035]
+online: fill seq=1 frame=4950 slot=2 kind=20D count=1 ids=[2035]
+online: fill seq=1 frame=4955 slot=2 kind=228 count=1 ids=[2035]
+online: fill seq=1 frame=4966 slot=2 kind=20D count=1 ids=[2035]
+online: fill seq=1 frame=4970 slot=2 kind=20D count=1 ids=[2035]
+online: fill seq=1 frame=4983 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4986 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=4989 slot=2 kind=214 count=1 ids=[704]
+online: fill seq=1 frame=5006 slot=2 kind=20D count=1 ids=[1926]
+online: fill seq=1 frame=5006 slot=2 kind=236 count=1 ids=[1926]
+online: fill seq=1 frame=5023 slot=2 kind=207 count=1 ids=[1926]
+online: fill seq=1 frame=5025 slot=2 kind=214 count=1 ids=[2072]
+online: born seq=1 frame=5027 slot=2 producer=688 unit=2084 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=5028 slot=2 id=2084
+online: control seq=1 frame=5028 slot=2 why=settle paused=0 count=22 buildings=2 xor=0000094F sum=00006FE1 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=5032 slot=2 kind=228 count=1 ids=[2072]
+online: fill seq=1 frame=5038 slot=2 kind=20D count=1 ids=[2072]
+online: born seq=1 frame=5067 slot=2 producer=688 unit=2134 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=5068 slot=2 id=2134
+online: control seq=1 frame=5068 slot=2 why=settle paused=0 count=23 buildings=2 xor=00000119 sum=00007837 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=5082 slot=2 kind=20D count=1 ids=[2147]
+online: fill seq=1 frame=5085 slot=2 kind=214 count=1 ids=[2147]
+online: fill seq=1 frame=5086 slot=2 kind=20D count=1 ids=[2147]
+online: fill seq=1 frame=5094 slot=2 kind=20D count=1 ids=[2147]
+online: fog seq=1 frame=5101 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=82 born=29 birthThread=19544
+online: fill seq=1 frame=5102 slot=2 kind=20D count=1 ids=[2072]
+online: fill seq=1 frame=5106 slot=2 kind=20D count=1 ids=[2072]
+online: fill seq=1 frame=5110 slot=2 kind=20D count=1 ids=[2072]
+online: born seq=1 frame=5111 slot=2 producer=688 unit=2174 team=06B9BE50 transfer=1
+online: born-settled seq=1 frame=5112 slot=2 id=2174
+online: control seq=1 frame=5112 slot=2 why=settle paused=0 count=24 buildings=2 xor=00000967 sum=000080B5 ids=[688,765,819,820,825,829,831,833,858,924,956,1125,1266,1317,1922,1927,...]
+online: fill seq=1 frame=5114 slot=2 kind=20D count=1 ids=[2072]
+online: fill seq=1 frame=5124 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5126 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5127 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5130 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5130 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5133 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5134 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5136 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5138 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5139 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5142 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5162 slot=2 kind=228 count=1 ids=[2072]
+online: fill seq=1 frame=5162 slot=2 kind=205 count=1 ids=[2072]
+online: fill seq=1 frame=5162 slot=2 kind=214 count=1 ids=[811]
+online: fill seq=1 frame=5186 slot=2 kind=20D count=1 ids=[2072]
+online: fill seq=1 frame=5186 slot=2 kind=214 count=1 ids=[700]
+online: fill seq=1 frame=5196 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5199 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5200 slot=2 kind=209 count=1 ids=[1926]
+online: fill seq=1 frame=5202 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5230 slot=2 kind=20D count=1 ids=[1926]
+online: fill seq=1 frame=5230 slot=2 kind=236 count=1 ids=[1926]
+online: fill seq=1 frame=5258 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5278 slot=2 kind=22C count=1 ids=[2072]
+online: fill seq=1 frame=5283 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5286 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5289 slot=2 kind=22C count=1 ids=[1926]
+online: fill seq=1 frame=5291 slot=2 kind=228 count=1 ids=[1926]
+online: fill seq=1 frame=5301 slot=2 kind=228 count=1 ids=[1926]
+online: dispatch seq=1 frame=5303 slot=3 group=80 count=21 ids=[2199,2177,2133,2057,2042,2019,1972,1941,1925,1919,1913,1816,1722,1680,1630,1485,...]
+online: event seq=1 frame=5303 slot=3 group=80 action=reserve idCount=21
+online: transfer seq=1 frame=5303 slot=3 id=2199 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=2177 give=0 before=04E3D170 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=2133 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=2057 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=2042 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=2019 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1972 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1941 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1925 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1919 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1913 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1816 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1722 give=0 before=04E3E070 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1680 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1630 give=0 before=04E3E070 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1485 give=0 before=06BA1D50 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1458 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1313 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=1136 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=931 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: transfer seq=1 frame=5303 slot=3 id=830 give=0 before=04E21990 target=06B9B450 actual=06B9B450 ok=1
+online: apply seq=1 slot=3 action=reserve changed=21 skipped=0 failed=0 expired=0
+online: control seq=1 frame=5303 slot=3 why=reserve paused=0 count=21 buildings=0 xor=0000072E sum=00008DCA ids=[830,931,1136,1313,1458,1485,1630,1680,1722,1816,1913,1919,1925,1941,1972,2019,...]
+online: fill seq=1 frame=5321 slot=2 kind=228 count=1 ids=[1926]
+online: fill seq=1 frame=5322 slot=2 kind=20D count=1 ids=[1926]
+online: fill seq=1 frame=5322 slot=2 kind=236 count=1 ids=[1926]
+online: fog seq=1 frame=5401 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=86 born=30 birthThread=19544
+online: fog seq=1 frame=5701 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=0 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=86 born=30 birthThread=19544
+online: fog seq=1 frame=6001 slot=2 local=032B2610 type=1 ai=04CB97E8 mgr=0847A6D0 flag106=0 flag107=0 flag123c=1 list=03EB5380 listLocal=032B2610 view=00000000 viewIndex=0 viewType=0 viewAi=00000000 viewMgr=00000000 viewFlag106=0 viewFlag107=0 viewFlag123c=0 tpl=10D3FE10 tplFlag=1 aiVt=00C61048 aiVirt=00742EF0 logic170=00000000 logic15c=00000000 births=88 born=30 birthThread=19544

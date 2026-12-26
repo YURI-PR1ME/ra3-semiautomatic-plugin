@@ -1,0 +1,44 @@
+
+================================================
+RA3 Online Adjutant v2.8.0-online-alpha1 (steam-2012) loaded
+  control via adjutant_launcher.exe (shared memory)
+================================================
+control: online, version=39 pid=23904
+online: env=corona-3.259 build=steam-2012
+online: dispatcher=stock
+online: menu issue=ok production=1 handoff=1
+online: team-hook installed at 008931C0 stub=02B50000 tramp=02B60000
+online: match-begin seq=1 env=corona-3.259 mode=full difficulty=hard
+online: targets seq=1 local=3 slots=[2,3,4] count=3
+online: route seq=1 client=ra3bn-2.0.0.4 native=human-route player-route=ok
+online: production seq=1 supported=1
+online: hooks-installed seq=1 ai=621A45D9 fill=621A1649 ai-forward=61345B50
+online: hook-installed seq=1 target=00533CF0 stub=19E70000 forward=6162912E chain=1
+online: hook-installed seq=1 target=00664C10 stub=19E90000 forward=19E80000 chain=0
+online: setup seq=1 outcome=1 thread=6416
+online: create seq=1 slot=2 player=02EE7610 ai=04DC1400 mgr=04DC1508 difficulty=2
+online: create seq=1 slot=3 player=02EE8970 ai=0710F7A8 mgr=04DC2730 difficulty=2
+online: create-fail seq=1 slot=4 player=02EE9CD0 ai=07DDBB30 mgr=00000000
+online: setup seq=1 outcome=5 thread=6416
+
+================================================
+RA3 Online Adjutant v2.8.0-online-alpha1 (steam-2012) loaded
+  control via adjutant_launcher.exe (shared memory)
+================================================
+control: online, version=39 pid=15112
+online: env=corona-3.259 build=steam-2012
+online: dispatcher=stock
+online: menu issue=ok production=1 handoff=1
+online: team-hook installed at 008931C0 stub=13440000 tramp=15E70000
+online: match-begin seq=1 env=corona-3.259 mode=full difficulty=hard
+online: targets seq=1 local=2 slots=[2,3,4] count=3
+online: route seq=1 client=ra3bn-2.0.0.4 native=human-route player-route=ok
+online: production seq=1 supported=1
+online: hooks-installed seq=1 ai=620245D9 fill=62021649 ai-forward=61345B50
+online: hook-installed seq=1 target=00533CF0 stub=02AF0000 forward=6162912E chain=1
+online: hook-installed seq=1 target=00664C10 stub=02B10000 forward=02B00000 chain=0
+online: setup seq=1 outcome=1 thread=5020
+online: create seq=1 slot=2 player=02E61610 ai=06CD3888 mgr=04798240 difficulty=2
+online: create seq=1 slot=3 player=02E62970 ai=04749AC8 mgr=04799468 difficulty=2
+online: create-fail seq=1 slot=4 player=02E63CD0 ai=067F1FF8 mgr=00000000
+online: setup seq=1 outcome=5 thread=5020
