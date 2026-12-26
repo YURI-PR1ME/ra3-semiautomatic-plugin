@@ -102,4 +102,12 @@ constexpr U bornHead1 = 0x0380808Bu;   // mov eax, [eax+0x380]
 constexpr U uiQueue = retail ? 0x00CE2FB8u : 0x00CE8148u;
 constexpr U makeUiOrder = retail ? 0x0060C4A0u : 0x0064B300u;
 constexpr U tickEntry = retail ? 0x00625CE0u : 0x00664C10u;
+
+// CreateAI uses this global map to resolve a player's team before it
+// allocates an AIPlayerManager. Observer/commentator player slots can have
+// a human-looking Player without a map entry; calling CreateAI on them sets
+// Player+0x8C but leaves Player+0x90 empty. Preflight with the same lookup
+// so those slots are skipped before any mutation.
+constexpr U aiManagerMap = retail ? 0x00CE98F0u : 0x00CEEA80u;
+constexpr U aiManagerLookup = retail ? 0x00890BB0u : 0x008CE1B0u;
 } // namespace ra3build

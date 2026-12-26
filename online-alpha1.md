@@ -1,23 +1,43 @@
-# 联机副官 alpha-1
+# 联机副官 alpha-1a
 
-**版本：** `2.8.0-online-alpha1`  
+**版本：** `2.8.0-online-alpha1a`  
 **分支：** `online-test`  
-**控制通道版本：** 39  
+**控制通道版本：** 40  
 **日期：** 2026-12-26
 
 启动器 SHA-256 见同目录 `SHA256SUMS.txt`。
 
-本包是联机多槽位副官的第一版测试包。它保留正式 2.7.1 单机的全部离线测试，
-并新增 `online_policy_test`。**本构建尚未在真实游戏内做过注入或双人联机测试。**
+本包是联机多槽位副官第一版测试包的修复构建，替换 alpha-1。它保留正式 2.7.1
+单机的全部离线测试，并新增 `online_policy_test` 和 `entry_hook_test`。
+**本构建尚未在真实游戏内做过注入或双人联机测试。**
 下面的“尚待实机验证”列出了需要重点确认的行为。
 
-**构建验证（2026-12-26）：** Steam 1.12 与零售 1.12 两个配置各跑完 11 个离线
-测试（正式 10 个加 `online_policy_test`），全部通过。启动器为有效的 32 位 PE。
+**构建验证（2026-12-26）：** Steam 1.12 与零售 1.12 两个配置各跑完 12 个离线
+测试（正式 10 个加 `online_policy_test`、`entry_hook_test`），全部通过。
+启动器为有效的 32 位 PE。
+
+## alpha-1a 修复
+
+- 修复 teamSetup hook 从 trampoline 返回时的跳转错误。alpha-1 写了
+  `jmp dword ptr [trampoline]`，实际读取了 trampoline 开头四个字节
+  `83 EC 0C 53`，把 `0x530CEC83` 当成跳转地址；两端的崩溃转储 EIP 都是
+  `0x530cec83`。现在 teamSetup 与 dispatch/tick 入口共用同一套带
+  `push imm32; ret` 跳转的 hook builder。
+- 新增 `entry_hook_test`：在进程内分配可执行代码，实际验证普通入口跳转、
+  已有 E9 detour 的链式跳转，以及 dispatch 入口第一个栈参数的读取位置。
+- 增加 CreateAI 前置映射检查。崩溃日志和 `Last Replay.RA3Replay` 显示该局
+  第三个玩家槽位是游戏生成的 **`post Commentator`**（观察者/评论者）。
+  `CreateAI` 对这类槽位会写入 `Player+0x8C`，但 `Player+0x90` 仍为空，
+  使 alpha-1 的创建流程停在 `create-fail`。alpha-1a 先使用与 `CreateAI`
+  相同的 `Player+0x24` → AI 管理者映射做只读预检，没有映射的观察者/非参赛
+  槽位直接跳过，正常参赛玩家槽位仍全部创建。
+- 控制通道版本从 39 升到 40，版本标识为 alpha1a；新旧启动器和 DLL 不可混用。
 
 ## 本版范围
 
 - 开局 team setup 时按槽位顺序枚举槽位 2..19 中类型为人类、模板已就绪且尚无
-  AI/管理器的所有玩家。每个这样的玩家都创建副官，包括本机玩家。
+  AI/管理器的所有玩家，并对每个候选做 CreateAI 的 AI 管理者映射预检。
+  有映射的参赛玩家（包括本机）创建副官；没有映射的 Commentator/观察者槽位跳过。
 - 所有槽位固定为**全局托管 + 困难**。启动器中的启用/停用、模式、难度和暂停
   按钮在本版隐藏或禁用；不读取下一局设置。
 - 每个槽位有独立的 AI 私有选组、全局控制名单和暂停状态。
@@ -74,7 +94,7 @@
 RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程**开始。
 
 1. 完全退出两端游戏和旧启动器。
-2. 两端使用**同一个** `adjutant_launcher.exe`（版本 2.8.0-online-alpha1），
+2. 两端使用**同一个** `adjutant_launcher.exe`（版本 2.8.0-online-alpha1a），
    不要让正式 2.7.1 启动器或旧 DLL 混入。
 3. Steam 原版会自动加载；日冕需要进入主菜单后点“加载副官”。等启动器显示
    “副官已创建”后再开局。
@@ -109,6 +129,8 @@ RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程*
 - `online: targets` / `online: ready`：本机槽位和副官槽位列表。两端的
   `local` 可以不同，`slots` 应相同。
 - `online: create`：按槽位顺序创建副官，`difficulty=2`（困难）。
+- `online: player-lookup` / `online: skip-nonplayer`：候选玩家能否创建 AI
+  管理者，以及跳过的观察者槽位。
 - `online: inject`：本机注入，**只出现在发送端**，不用于跨端比较。
 - `online: dispatch`：两端的分发帧、槽位、编队号和参数。
 - `online: event` / `online: apply`：事件应用结果。
@@ -130,6 +152,8 @@ RA3BattleNet 2.0.0.4，两名真人玩家，两张端都从**全新游戏进程*
 
 - 本版没有版本握手。两端必须使用相同版本、相同游戏构建和相同日冕/战网环境。
   一端创建失败时，另一端可能仍显示“对局就绪”；请先比较两端 `online: ready`。
+- 观察者/评论者槽位（例如游戏生成的 `post Commentator`）不会创建副官，
+  因为它们没有 CreateAI 需要的 AI 管理者映射。请确认测试目标确实是实际参赛玩家。
 - 本版只支持全局托管；启动器不再使用“指定托管”、下一局模式/难度和
   “暂停 AI”按钮。暂停/恢复请用 `X+A`。
 - 热键在聊天或输入框中也按物理按键检测；测试时避免在聊天框里按组合键。
@@ -146,6 +170,6 @@ powershell -ExecutionPolicy Bypass -File .\src\build_win32.ps1 `
   -CompilerDir <mingw32 bin> -OnlineAlpha
 ```
 
-产物在 `build\online-alpha1\adjutant_launcher.exe`；正式 `dist` 不会被本开关
+产物在 `build\online-alpha1a\adjutant_launcher.exe`；正式 `dist` 不会被本开关
 覆盖。构建会运行正式 10 个离线测试、两个构建配置和新增的
-`online_policy_test`。
+`online_policy_test`、`entry_hook_test`。

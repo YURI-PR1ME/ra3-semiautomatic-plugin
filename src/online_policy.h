@@ -1,7 +1,7 @@
 #pragma once
 #include "orders.h"
 
-// Online alpha-1 policy. Every human slot has its own Match and control list.
+// Online alpha-1a policy. Every human slot has its own Match and control list.
 // Full (global) mode only: the list contains the units/buildings the player
 // has taken back from the AI. Existing single-player helpers in handoff.h use
 // the local-player PlayerList shortcut, so the online path checks the slot's

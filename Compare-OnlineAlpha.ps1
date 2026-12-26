@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $categories = @(
-    "targets", "ready", "create", "dispatch", "event", "apply", "control",
+    "targets", "ready", "skip-nonplayer", "create", "dispatch", "event", "apply", "control",
     "ai", "fill", "born", "born-settled", "born-cancel", "settle-drop",
     "born-failed", "born-overflow", "transfer"
 )

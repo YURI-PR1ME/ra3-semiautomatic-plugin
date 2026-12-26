@@ -1,4 +1,4 @@
-// RA3 online adjutant alpha-1.
+// RA3 online adjutant alpha-1a.
 //
 // Every client creates one AI for every active human slot in the same order
 // and with the same fixed configuration (full control, hard difficulty).
@@ -7,7 +7,7 @@
 // clients apply the event when that command is dispatched; the sender does
 // not change state at key-down time.
 //
-// Temporary alpha-1 limits: full mode only, hard difficulty only, no tactical
+// Temporary alpha-1a limits: full mode only, hard difficulty only, no tactical
 // buttons, and no launcher preference handling.
 
 #include "control.h"
@@ -311,7 +311,7 @@ static void drawPanel(HDC dc) {
               RGB(163, 182, 204));
     panelText(dc, 12, 177, L"0-9 号编队保持原游戏用途；生产归属继承已启用。",
               RGB(255, 209, 129));
-    panelText(dc, 12, 203, L"Alpha-1 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
+    panelText(dc, 12, 203, L"Alpha-1a 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
               RGB(163, 182, 204));
     panelText(dc, 12, 229, L"日志写入启动器目录的 adjutant.log。", RGB(138, 235, 183));
     SelectObject(dc, oldFont);
@@ -413,6 +413,30 @@ using TransferFn = void (__attribute__((thiscall)) *)(void*, void*, int);
 using MakeOrderFn = void* (__attribute__((thiscall)) *)(void*, U);
 using AddArgFn = void (__attribute__((thiscall)) *)(void*, U);
 using BornFn = void (__attribute__((thiscall)) *)(void*, void*, void*);
+using AiManagerLookupFn = U (__attribute__((thiscall)) *)(U, const U*);
+
+// CreateAI resolves Player+0x24 through this map before allocating an
+// AIPlayerManager. Do the same read-only lookup first: commentator and
+// observer slots can look like human Players but have no map entry, and
+// calling CreateAI on them leaves Player+0x8C set with Player+0x90 empty.
+static bool aiManagerLookupReady(U& map) {
+    static const unsigned char head[8] = {
+        0x8b, 0x44, 0x24, 0x04, 0x56, 0x8b, 0xf1, 0x50};
+    unsigned char bytes[sizeof head]{};
+    U value = 0;
+    if (!readGame(ra3build::aiManagerLookup, bytes, sizeof bytes) ||
+        std::memcmp(bytes, head, sizeof head) != 0) return false;
+    if (!wordGame(ra3build::aiManagerMap, &value) || !sel::valid(value))
+        return false;
+    map = value;
+    return true;
+}
+
+static U aiManagerLookupPlayer(U map, U player) {
+    auto fn = reinterpret_cast<AiManagerLookupFn>(
+        uintptr_t(ra3build::aiManagerLookup));
+    return fn(map, reinterpret_cast<const U*>(uintptr_t(player + 0x24)));
+}
 
 struct BorrowedIds {
     U reserved[2]{};
@@ -1161,7 +1185,7 @@ static bool installBornHook() {
 struct EntryHook {
     U target = 0, stub = 0, forward = 0;
 };
-static EntryHook g_dispatchHook, g_tickHook;
+static EntryHook g_dispatchHook, g_tickHook, g_teamSetupHook;
 
 static bool relocatedTo(U target, U stub) {
     if (!stub) return false;
@@ -1300,6 +1324,11 @@ static void StartMatch() {
     }
     g_localPlayer = local;
     g_localIndex = localIndex;
+    U aiMap = 0;
+    if (!aiManagerLookupReady(aiMap)) {
+        rejectMatch(corona::Connection, "ai-manager-map");
+        return;
+    }
     U targets[kMaxSlots]{};
     U targetCount = 0;
     for (U index = 2; index < kMaxSlots; ++index) {
@@ -1322,6 +1351,18 @@ static void StartMatch() {
                 index, ai, mgr);
             publishControlState(SETUP_EXISTING);
             return;
+        }
+        U key = 0;
+        if (!wordGame(p + 0x24, &key)) {
+            rejectMatch(corona::PlayerList, "player-key");
+            return;
+        }
+        const U mapped = aiManagerLookupPlayer(aiMap, p);
+        Log("online: player-lookup seq=%u slot=%u key=%08X ok=%d",
+            g_matchSerial, index, key, mapped ? 1 : 0);
+        if (!mapped) {
+            Log("online: skip-nonplayer seq=%u slot=%u", g_matchSerial, index);
+            continue;
         }
         targets[index] = p;
         ++targetCount;
@@ -1436,49 +1477,14 @@ static void __attribute__((force_align_arg_pointer)) OnTeamSetupHook() {
 static bool installTeamSetupHook() {
     static const unsigned char prologue[8] = {
         0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xd9};
-    U target = ra3build::teamSetup;
-    unsigned char bytes[8]{};
-    if (!readGame(target, bytes, sizeof bytes) ||
-        std::memcmp(bytes, prologue, 5) != 0) {
-        Log("online: team-hook prologue mismatch at %08X", target);
+    if (!buildEntryHook(g_teamSetupHook, ra3build::teamSetup, 5, prologue,
+                        false,
+                        reinterpret_cast<void*>(&OnTeamSetupHook))) {
+        Log("online: team-hook install failed");
         return false;
     }
-    auto* stub = reinterpret_cast<uint8_t*>(VirtualAlloc(nullptr, 64,
-        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    auto* tramp = reinterpret_cast<uint8_t*>(VirtualAlloc(nullptr, 64,
-        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    if (!stub || !tramp) return false;
-    size_t n = 0;
-    stub[n++] = 0x9c;
-    stub[n++] = 0x60;
-    stub[n++] = 0xe8;
-    int32_t rel = int32_t((reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(&OnTeamSetupHook))) - (stub + n + 4));
-    std::memcpy(stub + n, &rel, 4);
-    n += 4;
-    stub[n++] = 0x61;
-    stub[n++] = 0x9d;
-    stub[n++] = 0xff;
-    stub[n++] = 0x25;
-    const U trampAddr = U(uintptr_t(tramp));
-    std::memcpy(stub + n, &trampAddr, 4);
-    n += 4;
-    std::memcpy(tramp, bytes, 5);
-    tramp[5] = 0xe9;
-    int32_t back = int32_t((target + 5) - (U(uintptr_t(tramp)) + 10));
-    std::memcpy(tramp + 6, &back, 4);
-    DWORD old = 0;
-    if (!VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5,
-                        PAGE_EXECUTE_READWRITE, &old)) return false;
-    unsigned char patch[5]{0xe9};
-    U relJump = U(uintptr_t(stub)) - target - 5;
-    std::memcpy(patch + 1, &relJump, 4);
-    std::memcpy(reinterpret_cast<void*>(uintptr_t(target)), patch, 5);
-    DWORD ignored = 0;
-    VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5, old, &ignored);
-    FlushInstructionCache(GetCurrentProcess(),
-                          reinterpret_cast<void*>(uintptr_t(target)), 5);
-    Log("online: team-hook installed at %08X stub=%08X tramp=%08X",
-        target, U(uintptr_t(stub)), U(uintptr_t(tramp)));
+    Log("online: team-hook installed target=%08X stub=%08X forward=%08X",
+        ra3build::teamSetup, g_teamSetupHook.stub, g_teamSetupHook.forward);
     return true;
 }
 
