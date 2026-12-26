@@ -15,7 +15,11 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
+#if defined(RA3_ONLINE_ALPHA)
+    STATUS_VERSION = 39,
+#else
     STATUS_VERSION = 32,
+#endif
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
 };

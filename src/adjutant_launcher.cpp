@@ -643,6 +643,11 @@ static void RefreshUi() {
     }
     wchar_t buf[640] = {};
     const wchar_t* text = nullptr;
+#ifdef RA3_ONLINE_ALPHA
+    const wchar_t* waitPrompt = L"等待开局，请开始一局联机对局。";
+#else
+    const wchar_t* waitPrompt = L"等待开局，请开始一局单机遭遇战。";
+#endif
     switch (link) {
         case Link::Ready: {
             int n = 0;
@@ -652,14 +657,19 @@ static void RefreshUi() {
                          g_last.tick ? L"最近一次开局    " : L"",
                          g_last.tick ? result :
                          g_last.issue ? corona::message(g_last.issue) :
-                         L"等待开局，请开始一局单机遭遇战。");
+                         waitPrompt);
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
                               g_last.queue ? L"非空" : L"空");
+#ifdef RA3_ONLINE_ALPHA
+            n += swprintf(buf + n, 640 - n,
+                         L"\r\n固定    所有人类槽位 · 全局托管 · 困难");
+#else
             n += swprintf(buf + n, 640 - n,
                          L"\r\n下局    %ls    %ls    %ls",
                          g_last.nextEnabled ? L"启用" : L"停用",
                          DifficultyName(g_last.nextDifficulty), ModeName(g_last.nextMode));
+#endif
             if (g_last.state==SETUP_READY)
                 n += swprintf(buf + n, 640 - n, L"\r\n本局    %ls    %ls",
                               DifficultyName(g_last.curDifficulty), ModeName(g_last.curMode));
@@ -714,6 +724,14 @@ static void RefreshUi() {
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
+#ifdef RA3_ONLINE_ALPHA
+    EnableWindow(g_btnAttach, FALSE);
+    EnableWindow(g_btnDetach, FALSE);
+    EnableWindow(g_btnPanel, ready);
+    EnableWindow(g_btnPause, FALSE);
+    EnableWindow(g_mode, FALSE);
+    EnableWindow(g_combo, FALSE);
+#else
     EnableWindow(g_btnAttach, ready && !g_last.nextEnabled);
     EnableWindow(g_btnDetach, ready && g_last.nextEnabled);
     EnableWindow(g_btnPanel, ready);
@@ -731,6 +749,7 @@ static void RefreshUi() {
         if (cur != g_last.nextDifficulty)
             SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
     }
+#endif
 
     // Stock games auto-load at the main menu; the Corona client launch waits
     // for the button as in the verified 2.2 path. The build chooses the DLL.
@@ -821,8 +840,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
+#ifdef RA3_ONLINE_ALPHA
+    L"RA3 联机副官 " ADJUTANT_VERSION_WIDE
+    L" · 多槽位 · 全局托管 · Steam / 分发版",
+#else
     L"RA3 AI 副官 " ADJUTANT_VERSION_WIDE
     L" · 单文件 · 战网兼容 · Steam / 分发版",
+#endif
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
                                 nullptr, nullptr, inst, nullptr);
@@ -869,7 +893,27 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
         SendMessageW(g_mode,CB_ADDSTRING,0,(LPARAM)ModeName(MODE_SELECTED));
         SendMessageW(g_mode,CB_SETCURSEL,MODE_FULL,0);
     }
+#ifdef RA3_ONLINE_ALPHA
+    // Alpha-1 fixes every slot to full mode and hard difficulty. Hide the
+    // preference controls rather than pretending they still work.
+    ShowWindow(g_btnAttach, SW_HIDE);
+    ShowWindow(g_btnDetach, SW_HIDE);
+    ShowWindow(GetDlgItem(hwnd, 102), SW_HIDE);
+    ShowWindow(g_combo, SW_HIDE);
+    ShowWindow(g_btnPause, SW_HIDE);
+    ShowWindow(GetDlgItem(hwnd, 103), SW_HIDE);
+    ShowWindow(g_mode, SW_HIDE);
+#endif
     CreateWindowExW(0, L"STATIC",
+#ifdef RA3_ONLINE_ALPHA
+                    L"alpha-1 联机测试：所有人类槽位自动创建副官，固定全局托管 + 困难。\r\n"
+                    L"先选己方单位或生产建筑，再按 Z+S 托管、Z+A 收回。\r\n"
+                    L"X+S 把本机全部手控对象交还；X+A 暂停或恢复本机副官。\r\n"
+                    L"热键通过 UI 待发队列同步，所有客户端须使用同一版本。\r\n"
+                    L"生产归属继承已启用；0-9 号编队保持原用途。\r\n"
+                    L"暂不提供战术按钮和模式/难度设置；原生 S/散开副作用未屏蔽。\r\n"
+                    L"日志：启动器目录 adjutant.log。",
+#else
                     L"先选单位或生产建筑，再按 Z+S 托管、Z+A 收回。\r\n"
                     L"全局托管下，X+S 把全部手控单位交还 AI。\r\n"
                     L"指定托管下，X+S 全部收回。新单位默认手控。\r\n"
@@ -877,6 +921,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     L"托管工厂可花钱出兵，托管基地可建造和放置。\r\n"
                     L"游戏内选己方单位，点副官任务，再右键指定目标。\r\n"
                     L"Esc 取消选点。点「自主指挥」解除任务。",
+#endif
                     WS_CHILD | WS_VISIBLE | SS_LEFT,
                     16, 258, 460, 163, hwnd, (HMENU)101, inst, nullptr);
 

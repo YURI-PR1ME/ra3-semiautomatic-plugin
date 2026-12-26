@@ -1,0 +1,1688 @@
+// RA3 online adjutant alpha-1.
+//
+// Every client creates one AI for every active human slot in the same order
+// and with the same fixed configuration (full control, hard difficulty).
+// Players signal their own adjutant slot with plugin-generated native
+// save-team commands injected through the game's UI command queue. All
+// clients apply the event when that command is dispatched; the sender does
+// not change state at key-down time.
+//
+// Temporary alpha-1 limits: full mode only, hard difficulty only, no tactical
+// buttons, and no launcher preference handling.
+
+#include "control.h"
+#include "selection.h"
+#include "version.h"
+#include "orders.h"
+#include "orders_build.h"
+#include "online_policy.h"
+#include <windows.h>
+#include <algorithm>
+#include <atomic>
+#include <cstdarg>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+
+using U = sel::U;
+
+// ------------------------------------------------------------------ logging
+static HANDLE g_log = INVALID_HANDLE_VALUE;
+static CtrlBlock* g_ctrl = nullptr;
+static HANDLE g_ctrlMap = nullptr;
+static SRWLOCK g_logLock = SRWLOCK_INIT;
+static bool g_corona = false;
+static volatile LONG g_inTeamHook = 0;
+static volatile LONG g_ready = 0;
+
+static void Log(const char* fmt, ...) {
+    if (g_log == INVALID_HANDLE_VALUE) return;
+    char buf[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    size_t n = std::strlen(buf);
+    if (n > sizeof buf - 3) n = sizeof buf - 3;
+    buf[n++] = '\r';
+    buf[n++] = '\n';
+    AcquireSRWLockExclusive(&g_logLock);
+    DWORD written = 0;
+    WriteFile(g_log, buf, DWORD(n), &written, nullptr);
+    ReleaseSRWLockExclusive(&g_logLock);
+}
+
+// ------------------------------------------------------- safe memory access
+static bool SafeRead(const void* addr, void* out, size_t size) {
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), addr, out, size, &got) &&
+           got == size;
+}
+template<class T>
+static bool SafeRead(const void* addr, T* out) {
+    return SafeRead(addr, out, sizeof(T));
+}
+static bool SafeWrite(U addr, const void* data, size_t size) {
+    SIZE_T written = 0;
+    return WriteProcessMemory(GetCurrentProcess(),
+                              reinterpret_cast<void*>(uintptr_t(addr)),
+                              data, size, &written) && written == size;
+}
+static bool readGame(U addr, void* out, size_t size) {
+    return SafeRead(reinterpret_cast<const void*>(uintptr_t(addr)), out, size);
+}
+template<class T>
+static bool wordGame(U addr, T* out) {
+    return readGame(addr, out, sizeof(T));
+}
+
+static U gameFrame() {
+    U logic = 0, frame = 0;
+    if (!wordGame(ra3build::gameLogic, &logic) || !sel::valid(logic) ||
+        !wordGame(logic + 0x50, &frame)) return 0;
+    return frame;
+}
+
+static U localPlayerObject() {
+    U list = 0, local = 0;
+    if (!wordGame(ra3build::players, &list) || !sel::valid(list) ||
+        !wordGame(list + 0x28, &local)) return 0;
+    return sel::valid(local) ? local : 0;
+}
+
+static U playerAt(U index) {
+    if (index < 2 || index >= 20) return 0;
+    U list = 0, player = 0, got = 0;
+    if (!wordGame(ra3build::players, &list) || !sel::valid(list) ||
+        !wordGame(list + 0x30 + 4 * index, &player) ||
+        !sel::valid(player) ||
+        !wordGame(player + 0x20, &got) || got != index) return 0;
+    return player;
+}
+
+static bool foregroundGame() {
+    HWND active = GetForegroundWindow();
+    DWORD pid = 0;
+    return active && GetWindowThreadProcessId(active, &pid) &&
+           pid == GetCurrentProcessId();
+}
+static bool pressed(int code) {
+    return (GetAsyncKeyState(code) & 0x8000) != 0;
+}
+
+// ---------------------------------------------------------------- live state
+static constexpr U kMaxSlots = 20;
+static constexpr LONG kDifficulty = DIFF_HARD;
+static constexpr U kPendingMax = 4;
+static constexpr U kAiLogLimit = 256;
+static constexpr U kFillLogLimit = 256;
+static constexpr U kBornLogLimit = 128;
+static constexpr U kTransferLogLimit = 256;
+
+struct BornPending { U id = 0, object = 0, tries = 0; };
+struct Slot {
+    bool active = false;
+    online::Match match{};
+    bool paused = false;
+    handoff::Control control{};
+    orders::Selection selection{};
+    BornPending born[sel::limit]{};
+    U bornCount = 0;
+    U aiLog = 0;
+    U fillLog = 0;
+    U bornLog = 0;
+    U transferLog = 0;
+};
+static Slot g_slots[kMaxSlots];
+static U g_slotCount = 0;
+static U g_localIndex = 0, g_localPlayer = 0;
+static U g_matchSerial = 0;
+static DWORD g_gameThread = 0;
+static U g_aiForward = ra3build::dispatch;
+static void* g_inFlightMsg = nullptr;
+static Slot* g_inFlightSlot = nullptr;
+
+struct PendingInput {
+    U group = 0;
+    U count = 0;
+    U ids[sel::limit]{};
+};
+static PendingInput g_pending[kPendingMax];
+static U g_pendingCount = 0;
+static SRWLOCK g_pendingLock = SRWLOCK_INIT;
+static handoff::Keys g_keysZ{}, g_keysX{};
+static UINT_PTR g_timer = 0;
+static DWORD g_timerThread = 0;
+static U g_lastTickFrame = 0;
+
+// Panel snapshots. The game thread writes only these atomics; the panel
+// thread never dereferences a game object.
+static std::atomic<int> g_uiReady{0}, g_uiSlots{0}, g_uiLocal{0};
+static std::atomic<int> g_uiPaused{0}, g_uiUnits{0}, g_uiBuildings{0};
+static std::atomic<U> g_uiMask{0}, g_uiEvents{0}, g_uiLastSlot{0};
+static std::atomic<U> g_uiLastGroup{0}, g_uiLastFrame{0};
+
+static const wchar_t* eventName(U group) {
+    switch (group) {
+        case online::groupReserve: return L"收回所选";
+        case online::groupRelease: return L"托管所选";
+        case online::groupReleaseAll: return L"全部交还";
+        case online::groupPause: return L"暂停/恢复";
+        default: return L"未知";
+    }
+}
+
+static void publishLocal() {
+    int units = 0, buildings = 0, paused = 0;
+    U mask = 0;
+    for (U i = 2; i < kMaxSlots; ++i) {
+        if (g_slots[i].active) mask |= (1u << i);
+    }
+    if (g_localIndex >= 2 && g_localIndex < kMaxSlots &&
+        g_slots[g_localIndex].active) {
+        const Slot &s = g_slots[g_localIndex];
+        const U b = s.control.buildings();
+        units = int(s.control.count - b);
+        buildings = int(b);
+        paused = s.paused ? 1 : 0;
+    }
+    g_uiReady.store(g_ready ? 1 : 0);
+    g_uiSlots.store(int(g_slotCount));
+    g_uiLocal.store(int(g_localIndex));
+    g_uiPaused.store(paused);
+    g_uiUnits.store(units);
+    g_uiBuildings.store(buildings);
+    g_uiMask.store(mask);
+    if (g_ctrl && g_localIndex >= 2 && g_localIndex < kMaxSlots &&
+        g_slots[g_localIndex].active) {
+        const Slot &s = g_slots[g_localIndex];
+        InterlockedExchange(&g_ctrl->player, LONG(s.match.player));
+        InterlockedExchange(&g_ctrl->ai, LONG(s.match.ai));
+        InterlockedExchange(&g_ctrl->mgr, LONG(s.match.manager));
+        InterlockedExchange(&g_ctrl->aiPaused, s.paused ? 1 : 0);
+    }
+}
+
+static void clearPanelSnapshot() {
+    g_uiReady.store(0);
+    g_uiSlots.store(0);
+    g_uiLocal.store(0);
+    g_uiPaused.store(0);
+    g_uiUnits.store(0);
+    g_uiBuildings.store(0);
+    g_uiMask.store(0);
+    g_uiEvents.store(0);
+    g_uiLastSlot.store(0);
+    g_uiLastGroup.store(0);
+    g_uiLastFrame.store(0);
+}
+
+static void resetMatchState() {
+    const DWORD self = GetCurrentThreadId();
+    if (g_timer && g_timerThread == self) KillTimer(nullptr, g_timer);
+    g_timer = 0;
+    g_timerThread = 0;
+    {
+        AcquireSRWLockExclusive(&g_pendingLock);
+        g_pendingCount = 0;
+        ReleaseSRWLockExclusive(&g_pendingLock);
+    }
+    g_keysZ = handoff::Keys{};
+    g_keysX = handoff::Keys{};
+    for (U i = 0; i < kMaxSlots; ++i) g_slots[i] = Slot{};
+    g_slotCount = 0;
+    g_localIndex = 0;
+    g_localPlayer = 0;
+    g_matchSerial = 0;
+    g_gameThread = 0;
+    g_lastTickFrame = 0;
+    g_inFlightMsg = nullptr;
+    g_inFlightSlot = nullptr;
+    InterlockedExchange(&g_ready, 0);
+    clearPanelSnapshot();
+    if (g_ctrl) {
+        InterlockedExchange(&g_ctrl->aiPaused, 0);
+        InterlockedExchange(&g_ctrl->queue, 0);
+    }
+}
+
+// ------------------------------------------------------------------- panel
+static const int PANEL_W = 620, PANEL_H = 252;
+static volatile LONG g_panelVisible = 1;
+static HWND g_panel = nullptr;
+
+static void panelText(HDC dc, int x, int y, const wchar_t* s, COLORREF color) {
+    RECT box{x, y, PANEL_W - 10, y + 22};
+    SetTextColor(dc, color);
+    DrawTextW(dc, s, -1, &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                               DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+static void drawPanel(HDC dc) {
+    RECT rc{0, 0, PANEL_W, PANEL_H};
+    HBRUSH bg = CreateSolidBrush(RGB(13, 23, 34));
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+    HBRUSH trim = CreateSolidBrush(RGB(57, 92, 121));
+    FrameRect(dc, &rc, trim);
+    DeleteObject(trim);
+    SetBkMode(dc, TRANSPARENT);
+    HFONT font = CreateFontW(-15, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    wchar_t line[512]{};
+    wchar_t slots[128]{};
+    size_t used = 0;
+    const U mask = g_uiMask.load();
+    for (U i = 2; i < kMaxSlots && used + 8 < 128; ++i) {
+        if (!(mask & (1u << i))) continue;
+        const int n = swprintf(slots + used, 128 - used, L"%s%u",
+                               used ? L"," : L"", i);
+        if (n < 0 || size_t(n) >= 128 - used) break;
+        used += size_t(n);
+    }
+    swprintf(line, 512, L"%ls  /  联机副官 " ADJUTANT_VERSION_WIDE
+             L"    固定：全局托管 / 困难",
+             g_corona ? L"日冕" : ra3build::label);
+    panelText(dc, 12, 8, line, RGB(136, 206, 255));
+    swprintf(line, 512, L"%ls   本机槽位 %d   副官槽位 [%ls]",
+             g_uiReady.load() ? L"对局就绪" : L"等待开局",
+             g_uiLocal.load(), slots);
+    panelText(dc, 12, 37, line, g_uiReady.load() ? RGB(138, 235, 183)
+                                                 : RGB(255, 209, 129));
+    swprintf(line, 512, L"本机控制：单位 %d   建筑 %d   AI：%ls",
+             g_uiUnits.load(), g_uiBuildings.load(),
+             g_uiPaused.load() ? L"已暂停" : L"运行中");
+    panelText(dc, 12, 63, line, RGB(163, 182, 204));
+    if (g_uiEvents.load()) {
+        swprintf(line, 512, L"最近事件：槽位 %u   %ls   帧 %u",
+                 g_uiLastSlot.load(), eventName(g_uiLastGroup.load()),
+                 g_uiLastFrame.load());
+    } else {
+        swprintf(line, 512, L"最近事件：无");
+    }
+    panelText(dc, 12, 89, line, RGB(163, 182, 204));
+    panelText(dc, 12, 125, L"Z+A 收回所选    Z+S 托管所选    X+A 暂停/恢复    X+S 全部交还",
+              RGB(193, 214, 235));
+    panelText(dc, 12, 151, L"事件只在两端同一分发帧生效；所有客户端必须使用同一版本。",
+              RGB(163, 182, 204));
+    panelText(dc, 12, 177, L"0-9 号编队保持原游戏用途；生产归属继承已启用。",
+              RGB(255, 209, 129));
+    panelText(dc, 12, 203, L"Alpha-1 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
+              RGB(163, 182, 204));
+    panelText(dc, 12, 229, L"日志写入启动器目录的 adjutant.log。", RGB(138, 235, 183));
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
+static void paintPanel(HWND hwnd) {
+    PAINTSTRUCT ps{};
+    HDC window = BeginPaint(hwnd, &ps);
+    HDC dc = CreateCompatibleDC(window);
+    HBITMAP buffer = CreateCompatibleBitmap(window, PANEL_W, PANEL_H);
+    if (dc && buffer) {
+        HGDIOBJ old = SelectObject(dc, buffer);
+        drawPanel(dc);
+        BitBlt(window, 0, 0, PANEL_W, PANEL_H, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, old);
+        DeleteObject(buffer);
+        DeleteDC(dc);
+    }
+    EndPaint(hwnd, &ps);
+}
+
+static LRESULT CALLBACK panelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_PAINT: paintPanel(hwnd); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_NCHITTEST: return HTTRANSPARENT;
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        default: return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+}
+
+static bool createPanelWindow() {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof wc;
+    wc.lpfnWndProc = panelProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"Ra3OnlineAdjutantPanel";
+    if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return false;
+    const DWORD ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE |
+                     WS_EX_LAYERED | WS_EX_TRANSPARENT;
+    g_panel = CreateWindowExW(ex, wc.lpszClassName, L"online-adjutant-panel",
+                              WS_POPUP, 40, 40, PANEL_W, PANEL_H,
+                              nullptr, nullptr, wc.hInstance, nullptr);
+    if (!g_panel) return false;
+    if (!SetLayeredWindowAttributes(g_panel, 0, 225, LWA_ALPHA)) {
+        DestroyWindow(g_panel);
+        g_panel = nullptr;
+        return false;
+    }
+    return true;
+}
+
+static DWORD WINAPI panelThread(LPVOID) {
+    if (!createPanelWindow()) {
+        Log("online: panel window setup failed error=%lu", GetLastError());
+        return 0;
+    }
+    LONG shown = -1;
+    for (;;) {
+        MSG msg{};
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (g_ctrl &&
+            InterlockedCompareExchange(&g_ctrl->cmd, CMD_NONE,
+                                       CMD_TOGGLE_PANEL) == CMD_TOGGLE_PANEL) {
+            InterlockedExchange(&g_panelVisible, g_panelVisible ? 0 : 1);
+        }
+        const LONG visible = g_panelVisible;
+        if (visible != shown) {
+            if (visible) {
+                SetWindowPos(g_panel, HWND_TOPMOST, 40, 40, 0, 0,
+                             SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                InvalidateRect(g_panel, nullptr, FALSE);
+                UpdateWindow(g_panel);
+            } else {
+                ShowWindow(g_panel, SW_HIDE);
+            }
+            shown = visible;
+        } else if (visible) {
+            InvalidateRect(g_panel, nullptr, FALSE);
+            UpdateWindow(g_panel);
+        }
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 120, QS_ALLINPUT);
+    }
+}
+
+// --------------------------------------------------------- engine callbacks
+using CreateAiFn = void (__attribute__((thiscall)) *)(void*, int, char, int);
+using DispatchFn = void (__attribute__((thiscall)) *)(void*, void*, U);
+using FillFn = void (__attribute__((thiscall)) *)(void*, void*);
+using ResolveFn = void (__attribute__((thiscall)) *)(void*, void*, U);
+using AddObjectFn = void (__attribute__((thiscall)) *)(void*, void*);
+using ReleaseFn = void (__cdecl *)(void*);
+using TransferFn = void (__attribute__((thiscall)) *)(void*, void*, int);
+using MakeOrderFn = void* (__attribute__((thiscall)) *)(void*, U);
+using AddArgFn = void (__attribute__((thiscall)) *)(void*, U);
+using BornFn = void (__attribute__((thiscall)) *)(void*, void*, void*);
+
+struct BorrowedIds {
+    U reserved[2]{};
+    const U* first = nullptr;
+    const U* last = nullptr;
+    const U* end = nullptr;
+    U padding[7]{};
+};
+struct ResolvedObjects { U* first = nullptr; U* last = nullptr; U* end = nullptr; };
+static_assert(sizeof(BorrowedIds) == 0x30, "borrowed layout");
+static_assert(sizeof(ResolvedObjects) == 12, "resolved layout");
+
+static const U g_playerFill = ra3build::playerFill;
+
+static bool resolvedRange(const ResolvedObjects& out, U inputCount) {
+    const U begin = U(uintptr_t(out.first));
+    const U end = U(uintptr_t(out.last));
+    const U cap = U(uintptr_t(out.end));
+    return end >= begin && end <= cap && ((end - begin) & 3) == 0 &&
+           (end - begin) / 4 <= inputCount &&
+           (begin == end || sel::valid(begin));
+}
+
+static bool formatIds(char* out, size_t cap, const U* ids, U count) {
+    if (!out || !cap) return false;
+    out[0] = 0;
+    size_t used = 0;
+    const U shown = count < 16 ? count : 16;
+    for (U i = 0; i < shown; ++i) {
+        const int n = std::snprintf(out + used, cap - used, "%s%u",
+                                    i ? "," : "", ids[i]);
+        if (n < 0 || size_t(n) >= cap - used) return false;
+        used += size_t(n);
+    }
+    if (shown < count) {
+        const int n = std::snprintf(out + used, cap - used, ",...");
+        if (n < 0 || size_t(n) >= cap - used) return false;
+    }
+    return true;
+}
+
+static void logControlList(const Slot& s, const char* why) {
+    U ids[sel::limit];
+    U n = 0;
+    for (U i = 0; i < s.control.count && n < sel::limit; ++i) {
+        const U id = s.control.tracked[i].id;
+        if (id) ids[n++] = id;
+    }
+    std::sort(ids, ids + n);
+    U checksum = 0, sum = 0;
+    for (U i = 0; i < n; ++i) {
+        checksum ^= ids[i];
+        sum += ids[i];
+    }
+    char text[256]{};
+    formatIds(text, sizeof text, ids, n);
+    Log("online: control seq=%u frame=%u slot=%u why=%s paused=%d count=%u buildings=%u xor=%08X sum=%08X ids=[%s]",
+        g_matchSerial, gameFrame(), s.match.index, why, s.paused ? 1 : 0,
+        s.control.count, s.control.buildings(), checksum, sum, text);
+}
+
+static void transferNative(U slotIndex, U player, U object, bool give, U id,
+                           U before, U target) {
+    auto fn = reinterpret_cast<TransferFn>(uintptr_t(ra3build::entry));
+    fn(reinterpret_cast<void*>(uintptr_t(player)),
+       reinterpret_cast<void*>(uintptr_t(object)), give ? 1 : 0);
+    U actual = 0;
+    const bool readOk = wordGame(object + 0x414, &actual);
+    Slot &s = g_slots[slotIndex];
+    if (s.transferLog < kTransferLogLimit) {
+        ++s.transferLog;
+        Log("online: transfer seq=%u frame=%u slot=%u id=%u give=%d before=%08X target=%08X actual=%08X ok=%d",
+            g_matchSerial, gameFrame(), slotIndex, id, give ? 1 : 0,
+            before, target, actual, readOk && actual == target ? 1 : 0);
+    }
+}
+
+static U resolveSelection(const U* ids, U count, U player, handoff::Box& box) {
+    box = {};
+    box.local = player;
+    if (!count || count > sel::limit) return 0;
+    orders::Ids wanted{};
+    for (U i = 0; i < count; ++i)
+        if (!ids[i] || !wanted.add(ids[i])) return 0;
+    BorrowedIds view{};
+    view.first = ids;
+    view.last = ids + count;
+    view.end = ids + count;
+    ResolvedObjects out{};
+    auto resolve = reinterpret_cast<ResolveFn>(uintptr_t(ra3build::resolve));
+    resolve(&view, &out, 0);
+    auto release = reinterpret_cast<ReleaseFn>(uintptr_t(ra3build::release));
+    if (!resolvedRange(out, count)) {
+        if (out.first) release(out.first);
+        return 0;
+    }
+    U n = 0;
+    for (U* it = out.first; it && it != out.last && n < sel::limit; ++it) {
+        const U o = *it;
+        if (!sel::valid(o)) continue;
+        U vt = 0, id = 0, owner = 0, team = 0, drawable = 0, object = 0;
+        if (!wordGame(o, &vt) || vt != handoff::objectVt ||
+            !wordGame(o + 0xdc, &id) || !wanted.contains(id) ||
+            !wordGame(o + 0x418, &owner) || owner != player ||
+            !wordGame(o + 0x414, &team) ||
+            !wordGame(o + 0xf4, &drawable) || !sel::valid(drawable) ||
+            !wordGame(drawable + 0x138, &object) || object != o) continue;
+        auto &x = box.rows[n++];
+        x.drawable = drawable;
+        x.object = o;
+        x.id = id;
+        x.team = team;
+        x.owner = owner;
+        x.vtable = vt;
+        x.back = drawable;
+        x.marked = 1;
+    }
+    if (out.first) release(out.first);
+    box.count = n;
+    return n;
+}
+
+static void cancelBorn(Slot& s, U id) {
+    for (U i = 0; i < s.bornCount;) {
+        if (s.born[i].id == id) s.born[i] = s.born[--s.bornCount];
+        else ++i;
+    }
+}
+
+static void cancelBornIds(Slot& s, const U* ids, U count, const handoff::Box* box = nullptr) {
+    if (box) {
+        for (U i = 0; i < box->count; ++i) cancelBorn(s, box->rows[i].id);
+    } else {
+        for (U i = 0; i < count; ++i) cancelBorn(s, ids[i]);
+    }
+}
+
+static void pruneBornToControlList(Slot& s) {
+    for (U i = 0; i < s.bornCount;) {
+        const BornPending& b = s.born[i];
+        if (!s.control.has({b.id, b.object})) {
+            s.born[i] = s.born[--s.bornCount];
+        } else {
+            ++i;
+        }
+    }
+}
+
+static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
+    const char* action = group == online::groupReserve ? "reserve" :
+                         group == online::groupRelease ? "release" :
+                         group == online::groupReleaseAll ? "release-all" : "pause";
+    Log("online: event seq=%u frame=%u slot=%u group=%u action=%s idCount=%u",
+        g_matchSerial, frame, s.match.index, group, action, count);
+    g_uiEvents.fetch_add(1);
+    g_uiLastSlot.store(s.match.index);
+    g_uiLastGroup.store(group);
+    g_uiLastFrame.store(frame);
+    if (!online::current(readGame, s.match)) {
+        Log("online: event-expired seq=%u slot=%u", g_matchSerial, s.match.index);
+        return;
+    }
+    if (group == online::groupPause) {
+        s.paused = !s.paused;
+        s.selection.clear();
+        Log("online: apply seq=%u slot=%u paused=%d", g_matchSerial,
+            s.match.index, s.paused ? 1 : 0);
+        publishLocal();
+        logControlList(s, "pause");
+        return;
+    }
+    auto invoke = [&](U player, U object, bool give, U id, U before, U target) {
+        transferNative(s.match.index, player, object, give, id, before, target);
+    };
+    handoff::Result result{};
+    if (group == online::groupReleaseAll) {
+        handoff::Box box{};
+        if (!online::boxFromList(readGame, s.match, s.control, box)) {
+            Log("online: apply seq=%u slot=%u action=release-all empty", g_matchSerial,
+                s.match.index);
+            return;
+        }
+        cancelBornIds(s, nullptr, 0, &box);
+        result = online::apply(readGame, s.match, box, handoff::Action::Give,
+                               s.control, invoke);
+        pruneBornToControlList(s);
+    } else if (group == online::groupReserve || group == online::groupRelease) {
+        if (!count) {
+            Log("online: apply seq=%u slot=%u action=%s empty",
+                g_matchSerial, s.match.index, action);
+            return;
+        }
+        handoff::Box box{};
+        if (!resolveSelection(ids, count, s.match.player, box)) {
+            Log("online: apply seq=%u slot=%u action=%s unresolved",
+                g_matchSerial, s.match.index, action);
+            return;
+        }
+        result = online::apply(readGame, s.match, box,
+                               group == online::groupReserve
+                                   ? handoff::Action::Take
+                                   : handoff::Action::Give,
+                               s.control, invoke);
+        cancelBornIds(s, nullptr, 0, &box);
+        pruneBornToControlList(s);
+    }
+    Log("online: apply seq=%u slot=%u action=%s changed=%u skipped=%u failed=%u expired=%d",
+        g_matchSerial, s.match.index, action, result.changed, result.skipped,
+        result.failed, result.expired ? 1 : 0);
+    publishLocal();
+    logControlList(s, action);
+}
+
+// ------------------------------------------------------------ input events
+static void enqueuePending(U group, const U* ids, U count) {
+    bool dropped = false;
+    AcquireSRWLockExclusive(&g_pendingLock);
+    if (g_pendingCount < kPendingMax) {
+        PendingInput& p = g_pending[g_pendingCount++];
+        p.group = group;
+        p.count = count;
+        if (count) std::memcpy(p.ids, ids, count * sizeof(U));
+    } else {
+        dropped = true;
+    }
+    ReleaseSRWLockExclusive(&g_pendingLock);
+    if (dropped)
+        Log("online: input-drop seq=%u slot=%u group=%u", g_matchSerial,
+            g_localIndex, group);
+}
+
+static bool localSlotCurrent() {
+    return g_ready && g_localIndex >= 2 && g_localIndex < kMaxSlots &&
+           g_slots[g_localIndex].active &&
+           online::current(readGame, g_slots[g_localIndex].match);
+}
+
+static void queueSelection(U group) {
+    if (!localSlotCurrent()) return;
+    handoff::Box box{};
+    const sel::State state = handoff::selected(readGame, g_localPlayer, box);
+    if (state != sel::ready || !box.count) {
+        Log("online: input-skip seq=%u slot=%u group=%u state=%d count=%u",
+            g_matchSerial, g_localIndex, group, int(state), box.count);
+        return;
+    }
+    U ids[sel::limit]{};
+    const U n = box.count < sel::limit ? box.count : sel::limit;
+    for (U i = 0; i < n; ++i) ids[i] = box.rows[i].id;
+    enqueuePending(group, ids, n);
+}
+
+static U firstPlayerObjectId() {
+    if (!localSlotCurrent()) return 0;
+    const Slot& s = g_slots[g_localIndex];
+    if (s.control.count && s.control.tracked[0].id)
+        return s.control.tracked[0].id;
+    if (s.selection.valid && s.selection.ids.size && s.selection.ids.data[0])
+        return s.selection.ids.data[0];
+    handoff::Box box{};
+    if (handoff::selected(readGame, g_localPlayer, box) == sel::ready &&
+        box.count && box.rows[0].id)
+        return box.rows[0].id;
+    auto lock = reinterpret_cast<CRITICAL_SECTION*>(
+        uintptr_t(s.match.player + orders::teamLock));
+    for (U teamSlot = 0; teamSlot <= orders::maxTeam; ++teamSlot) {
+        orders::Ids ids{};
+        EnterCriticalSection(lock);
+        const bool ok = orders::teamIds(readGame, s.match.player, teamSlot, ids);
+        LeaveCriticalSection(lock);
+        if (ok && ids.size && ids.data[0]) return ids.data[0];
+    }
+    return 0;
+}
+
+static void queueSimple(U group) {
+    if (!localSlotCurrent()) return;
+    U id = 0;
+    if (group == online::groupReleaseAll) {
+        const Slot& s = g_slots[g_localIndex];
+        if (!s.control.count || !s.control.tracked[0].id) return;
+        id = s.control.tracked[0].id;
+    } else {
+        id = firstPlayerObjectId();
+        if (!id) {
+            enqueuePending(group, nullptr, 0);
+            return;
+        }
+    }
+    const U ids[1] = {id};
+    enqueuePending(group, ids, 1);
+}
+
+static VOID CALLBACK onInputTimer(HWND, UINT, UINT_PTR, DWORD) {
+    if (!localSlotCurrent()) {
+        g_keysZ.update(false, false, false, false);
+        g_keysX.update(false, false, false, false);
+        return;
+    }
+    const bool fg = foregroundGame() && !pressed(VK_ESCAPE);
+    const bool z = fg && pressed('Z'), x = fg && pressed('X');
+    const bool a = fg && pressed('A'), s = fg && pressed('S');
+    handoff::Action zop = g_keysZ.update(fg, z, a, s);
+    handoff::Action xop = g_keysX.update(fg, x, a, s);
+    if (x && z) zop = xop = handoff::Action::None;
+    if (xop == handoff::Action::Take)
+        queueSimple(online::groupPause);
+    else if (xop == handoff::Action::Give)
+        queueSimple(online::groupReleaseAll);
+    else if (zop == handoff::Action::Take)
+        queueSelection(online::groupReserve);
+    else if (zop == handoff::Action::Give)
+        queueSelection(online::groupRelease);
+}
+
+static void injectEvent(U group, const U* ids, U count) {
+    U queue = 0;
+    if (!wordGame(ra3build::uiQueue, &queue) || !sel::valid(queue)) {
+        Log("online: inject-fail seq=%u slot=%u group=%u reason=queue",
+            g_matchSerial, g_localIndex, group);
+        return;
+    }
+    auto make = reinterpret_cast<MakeOrderFn>(uintptr_t(ra3build::makeUiOrder));
+    void* msg = make(reinterpret_cast<void*>(uintptr_t(queue)), U(orders::saveTeam));
+    if (!msg) {
+        Log("online: inject-fail seq=%u slot=%u group=%u reason=create",
+            g_matchSerial, g_localIndex, group);
+        return;
+    }
+    auto addInt = reinterpret_cast<AddArgFn>(uintptr_t(orders::addInt));
+    auto addId = reinterpret_cast<AddArgFn>(uintptr_t(orders::addId));
+    addInt(msg, group);
+    for (U i = 0; i < count; ++i) addId(msg, ids[i]);
+    U index = 0;
+    wordGame(U(uintptr_t(msg)) + 0x10, &index);
+    char text[256]{};
+    formatIds(text, sizeof text, ids, count);
+    Log("online: inject seq=%u frame=%u slot=%u index=%u group=%u count=%u ids=[%s]",
+        g_matchSerial, gameFrame(), g_localIndex, index, group, count, text);
+}
+
+static void flushPendingInputs() {
+    PendingInput item;
+    AcquireSRWLockExclusive(&g_pendingLock);
+    if (!g_pendingCount) {
+        ReleaseSRWLockExclusive(&g_pendingLock);
+        return;
+    }
+    item = g_pending[0];
+    for (U i = 1; i < g_pendingCount; ++i) g_pending[i - 1] = g_pending[i];
+    --g_pendingCount;
+    ReleaseSRWLockExclusive(&g_pendingLock);
+    injectEvent(item.group, item.ids, item.count);
+    publishLocal();
+}
+
+// ------------------------------------------------------- production birth
+static void settleBorn() {
+    for (U si = 2; si < kMaxSlots; ++si) {
+        Slot& s = g_slots[si];
+        if (!s.active || !s.bornCount) continue;
+        if (!online::current(readGame, s.match)) continue;
+        handoff::Teams teams{};
+        if (!online::teams(readGame, s.match, teams)) continue;
+        bool changedPerSlot = false;
+        for (U i = 0; i < s.bornCount;) {
+            BornPending& b = s.born[i];
+            if (!s.control.has({b.id, b.object})) {
+                Log("online: born-cancel seq=%u slot=%u id=%u", g_matchSerial, si,
+                    b.id);
+                changedPerSlot = true;
+                b = s.born[--s.bornCount];
+                continue;
+            }
+            U id = 0, owner = 0, team = 0;
+            const bool valid = b.object && sel::valid(b.object) &&
+                wordGame(b.object + 0xdc, &id) && id == b.id &&
+                wordGame(b.object + 0x418, &owner) && owner == s.match.player &&
+                wordGame(b.object + 0x414, &team) &&
+                handoff::roleOf(readGame, b.object) == handoff::Role::Unit;
+            if (!valid || id == 0) {
+                if (b.tries++ < 4) {
+                    ++i;
+                } else {
+                    Log("online: settle-drop seq=%u slot=%u id=%u", g_matchSerial,
+                        si, b.id);
+                    changedPerSlot = true;
+                    b = s.born[--s.bornCount];
+                }
+                continue;
+            }
+            if (team == teams.manual) {
+                changedPerSlot = true;
+                b = s.born[--s.bornCount];
+                continue;
+            }
+            auto fn = reinterpret_cast<TransferFn>(uintptr_t(ra3build::entry));
+            fn(reinterpret_cast<void*>(uintptr_t(s.match.player)),
+               reinterpret_cast<void*>(uintptr_t(b.object)), 0);
+            U after = 0;
+            const bool moved = wordGame(b.object + 0x414, &after) &&
+                               after == teams.manual;
+            if (moved) {
+                if (s.bornLog < kBornLogLimit) {
+                    ++s.bornLog;
+                    Log("online: born-settled seq=%u frame=%u slot=%u id=%u",
+                        g_matchSerial, gameFrame(), si, b.id);
+                }
+                changedPerSlot = true;
+                b = s.born[--s.bornCount];
+            } else if (b.tries++ < 4) {
+                ++i;
+            } else {
+                Log("online: born-failed seq=%u slot=%u id=%u tries=%u",
+                    g_matchSerial, si, b.id, b.tries);
+                changedPerSlot = true;
+                b = s.born[--s.bornCount];
+            }
+        }
+        if (changedPerSlot) logControlList(s, "settle");
+    }
+}
+
+static void __attribute__((force_align_arg_pointer)) onTickEntry() {
+    if (!g_ready || g_inTeamHook || !g_ctrl) return;
+    const U frame = gameFrame();
+    if (!frame || frame == g_lastTickFrame) return;
+    g_lastTickFrame = frame;
+    if (!localSlotCurrent()) return;
+    flushPendingInputs();
+    settleBorn();
+    publishLocal();
+}
+
+// ------------------------------------------------------------- AI messages
+static bool reservedProducer(Slot& s, const orders::Header& h) {
+    if (!s.control.count || !h.count || h.count > h.capacity ||
+        !sel::valid(h.args)) return false;
+    orders::Arg a{};
+    return wordGame(h.args, &a) && a.type == 4 && a.value &&
+           s.control.manualProducer(readGame, s.match.player, a.value);
+}
+
+static void onlineProcessAi(void* logic, void* msg, U flag) {
+    auto forward = [&]() {
+        if (g_aiForward)
+            reinterpret_cast<DispatchFn>(uintptr_t(g_aiForward))(logic, msg, flag);
+    };
+    if (!g_ready || g_inTeamHook || GetCurrentThreadId() != g_gameThread ||
+        !msg || !sel::valid(U(uintptr_t(msg)))) {
+        forward();
+        return;
+    }
+    orders::Header h{};
+    if (!SafeRead(reinterpret_cast<const uint8_t*>(msg) + 8, &h)) {
+        forward();
+        return;
+    }
+    if (h.index < 2 || h.index >= kMaxSlots) { forward(); return; }
+    Slot& s = g_slots[h.index];
+    if (!s.active || !online::current(readGame, s.match)) {
+        forward();
+        return;
+    }
+    const U frame = gameFrame();
+    auto note = [&](int allow, const char* why) {
+        if (s.aiLog >= kAiLogLimit) return;
+        ++s.aiLog;
+        Log("online: ai seq=%u frame=%u slot=%u kind=%03X allow=%d%s%s",
+            g_matchSerial, frame, s.match.index, h.kind, allow,
+            why ? " why=" : "", why ? why : "");
+    };
+    if (s.paused) { note(0, "paused"); return; }
+    if (orders::writesSelection(h.kind)) {
+        auto team = [&](U slot, orders::Ids& out) {
+            auto lock = reinterpret_cast<CRITICAL_SECTION*>(
+                uintptr_t(s.match.player + orders::teamLock));
+            EnterCriticalSection(lock);
+            const bool ok = orders::teamIds(readGame, s.match.player, slot, out);
+            LeaveCriticalSection(lock);
+            return ok;
+        };
+        const auto result = s.selection.accept(h, readGame, team);
+        note(result == orders::Result::Invalid ? 0 : 2,
+             result == orders::Result::Invalid ? "selection-invalid" : "selection");
+        return;
+    }
+    if (orders::productionOrder(h.kind) || h.kind == orders::cancelUnit ||
+        h.kind == orders::cancelStructure || h.kind == orders::sell) {
+        if (reservedProducer(s, h)) {
+            note(0, "reserved-producer");
+            return;
+        }
+    }
+    note(1, nullptr);
+    void* previousMsg = g_inFlightMsg;
+    Slot* previousSlot = g_inFlightSlot;
+    g_inFlightMsg = msg;
+    g_inFlightSlot = &s;
+    forward();
+    g_inFlightMsg = previousMsg;
+    g_inFlightSlot = previousSlot;
+}
+
+static void onlineFillAi(Slot& s, U kind, void* group) {
+    if (!group || s.paused || !s.selection.valid || !s.selection.ids.size)
+        return;
+    auto resolve = reinterpret_cast<ResolveFn>(uintptr_t(ra3build::resolve));
+    auto add = reinterpret_cast<AddObjectFn>(uintptr_t(ra3build::addObject));
+    auto release = reinterpret_cast<ReleaseFn>(uintptr_t(ra3build::release));
+    BorrowedIds view{};
+    view.first = s.selection.ids.data;
+    view.last = s.selection.ids.data + s.selection.ids.size;
+    view.end = view.last;
+    ResolvedObjects out{};
+    resolve(&view, &out, 0);
+    if (!resolvedRange(out, s.selection.ids.size)) {
+        if (out.first) release(out.first);
+        return;
+    }
+    U added = 0;
+    U addedIds[16]{};
+    for (U* it = out.first; it && it != out.last; ++it) {
+        const U o = *it;
+        U oid = 0, own = 0;
+        if (!sel::valid(o) || !wordGame(o + 0xdc, &oid) ||
+            !wordGame(o + 0x418, &own) ||
+            oid == 0 || own != s.match.player ||
+            !s.selection.ids.contains(oid) ||
+            s.control.has({oid, o})) continue;
+        add(group, reinterpret_cast<void*>(uintptr_t(o)));
+        if (added < 16) addedIds[added] = oid;
+        ++added;
+    }
+    if (out.first) release(out.first);
+    if (s.fillLog < kFillLogLimit) {
+        ++s.fillLog;
+        char text[192]{};
+        formatIds(text, sizeof text, addedIds, added < 16 ? added : 16);
+        Log("online: fill seq=%u frame=%u slot=%u kind=%03X count=%u ids=[%s]",
+            g_matchSerial, gameFrame(), s.match.index, kind, added, text);
+    }
+}
+
+static void onlineBuildGroup(void* playerPtr, void* msg, void* group) {
+    auto original = reinterpret_cast<FillFn>(uintptr_t(g_playerFill));
+    if (!g_ready || g_inTeamHook || GetCurrentThreadId() != g_gameThread ||
+        !msg || !sel::valid(U(uintptr_t(msg)))) {
+        if (original) original(playerPtr, group);
+        return;
+    }
+    U fields[3]{}, aiQueueObject = 0;
+    const bool readable = readGame(U(uintptr_t(msg)) + 8, fields, sizeof fields);
+    const bool aiMessage = msg == g_inFlightMsg;
+    Slot* slot = aiMessage ? g_inFlightSlot : nullptr;
+    if (!aiMessage) {
+        bool managedPlayer = false;
+        for (U i = 2; i < kMaxSlots; ++i) {
+            if (g_slots[i].active &&
+                g_slots[i].match.player == U(uintptr_t(playerPtr))) {
+                managedPlayer = true;
+                break;
+            }
+        }
+        if (!managedPlayer) {
+            if (original) original(playerPtr, group);
+            return;
+        }
+        if (readable && fields[0] &&
+            wordGame(ra3build::aiQueue, &aiQueueObject) && aiQueueObject &&
+            fields[0] == aiQueueObject) {
+            Log("online: unscoped-ai seq=%u slot=%u kind=%03X", g_matchSerial,
+                fields[2], fields[1]);
+            return;
+        }
+        if (original) original(playerPtr, group);
+        return;
+    }
+    if (!slot || !slot->active ||
+        slot->match.player != U(uintptr_t(playerPtr)) ||
+        !readable) {
+        return;
+    }
+    onlineFillAi(*slot, fields[1], group);
+}
+
+static void __attribute__((fastcall, force_align_arg_pointer))
+onlineAiEntry(void* logic, void*, void* msg, U flag) {
+    onlineProcessAi(logic, msg, flag);
+}
+
+extern "C" void __attribute__((fastcall, force_align_arg_pointer, used))
+    onlineRouteGroup(void*, void*, void*) asm("online_route_group");
+extern "C" void __attribute__((fastcall, force_align_arg_pointer, used))
+    onlineRouteGroup(void* player, void* msg, void* group) {
+    onlineBuildGroup(player, msg, group);
+}
+static void __attribute__((naked, noinline)) onlineGroupEntry() {
+    __asm__("movl %esi, %edx\n\tjmp online_route_group");
+}
+
+static void __attribute__((thiscall))
+onlineBornHook(void* player, void* producer, void* unit) {
+    if (g_ready && GetCurrentThreadId() == g_gameThread && !g_inTeamHook) {
+        for (U si = 2; si < kMaxSlots; ++si) {
+            Slot& s = g_slots[si];
+            if (!s.active || s.match.player != U(uintptr_t(player))) continue;
+            const online::Born result = online::inherit(
+                readGame, s.match, U(uintptr_t(producer)), U(uintptr_t(unit)),
+                s.control);
+            if (result.assigned) {
+                if (s.bornLog < kBornLogLimit) {
+                    ++s.bornLog;
+                    Log("online: born seq=%u frame=%u slot=%u producer=%u unit=%u team=%08X transfer=%d",
+                        g_matchSerial, gameFrame(), si, result.producer,
+                        result.unit.id, result.team, result.needTransfer ? 1 : 0);
+                }
+                if (result.needTransfer) {
+                    if (s.bornCount < sel::limit) {
+                        s.born[s.bornCount++] = {result.unit.id, result.unit.object, 0};
+                    } else {
+                        Log("online: born-overflow seq=%u slot=%u id=%u",
+                            g_matchSerial, si, result.unit.id);
+                    }
+                }
+            }
+            break;
+        }
+    }
+    auto original = reinterpret_cast<BornFn>(uintptr_t(ra3build::bornTarget));
+    original(player, producer, unit);
+}
+
+// --------------------------------------------------------- native hooks
+static bool onlineOrderHooksPresent() {
+    unsigned char op = 0;
+    U rel = 0;
+    if (!readGame(orders::aiDispatchCall, &op, 1) || op != 0xe8 ||
+        !readGame(orders::aiDispatchCall + 1, &rel, 4) ||
+        U(orders::aiDispatchCall + 5 + rel) != U(&onlineAiEntry))
+        return false;
+    if (!readGame(orders::fillCall, &op, 1) || op != 0xe8 ||
+        !readGame(orders::fillCall + 1, &rel, 4) ||
+        U(orders::fillCall + 5 + rel) != U(&onlineGroupEntry))
+        return false;
+    return true;
+}
+
+static bool installOrderHooks() {
+    auto owns = [](U target) { return battle::client.owns(target); };
+    U consumer = 0;
+    const auto status = orders::matchConsumer(readGame, owns, U(&onlineAiEntry),
+                                              g_aiForward, consumer);
+    if (status != corona::Ok) {
+        Log("online: ai-route-fail seq=%u reason=%s", g_matchSerial,
+            corona::name(status));
+        return false;
+    }
+    if (onlineOrderHooksPresent()) {
+        g_aiForward = consumer;
+        Log("online: hooks-present seq=%u ai-forward=%08X", g_matchSerial,
+            g_aiForward);
+        return true;
+    }
+    if (!orders::supported(readGame, consumer)) {
+        const auto issue = orders::checkIsolation(
+            readGame, consumer, orders::playerFill, corona::owner,
+            !orders::coronaMode);
+        Log("online: compatibility-fail seq=%u reason=%s", g_matchSerial,
+            corona::name(issue));
+        return false;
+    }
+    const U ai = U(&onlineAiEntry), fill = U(&onlineGroupEntry);
+    struct Site { U pc, target, original; DWORD protection; };
+    Site sites[] = {{orders::fillCall, fill, orders::playerFill, 0},
+                    {orders::aiDispatchCall, ai, consumer, 0}};
+    unsigned ready = 0;
+    for (auto& s : sites) {
+        if (!VirtualProtect(reinterpret_cast<void*>(uintptr_t(s.pc)), 5,
+                            PAGE_EXECUTE_READWRITE, &s.protection)) break;
+        ++ready;
+    }
+    auto write = [&](bool install) {
+        for (auto& s : sites) {
+            U rel = (install ? s.target : s.original) - s.pc - 5;
+            std::memcpy(reinterpret_cast<void*>(uintptr_t(s.pc + 1)), &rel,
+                        sizeof rel);
+            FlushInstructionCache(GetCurrentProcess(),
+                                  reinterpret_cast<void*>(uintptr_t(s.pc)), 5);
+        }
+    };
+    bool ok = ready == 2 && orders::supported(readGame, consumer);
+    if (ok) {
+        write(true);
+        ok = orders::supported(readGame, ai, fill);
+        if (!ok) write(false);
+    }
+    while (ready) {
+        Site& s = sites[--ready];
+        DWORD ignored = 0;
+        VirtualProtect(reinterpret_cast<void*>(uintptr_t(s.pc)), 5,
+                       s.protection, &ignored);
+    }
+    if (ok) {
+        g_aiForward = consumer;
+        Log("online: hooks-installed seq=%u ai=%08X fill=%08X ai-forward=%08X",
+            g_matchSerial, ai, fill, g_aiForward);
+    } else if (!ok) {
+        Log("online: hooks-install-fail seq=%u", g_matchSerial);
+    }
+    return ok;
+}
+
+static bool installBornHook() {
+    if (orders::bornSupported(readGame, U(&onlineBornHook))) return true;
+    if (!orders::bornSupported(readGame)) {
+        Log("online: born-site-fail seq=%u", g_matchSerial);
+        return false;
+    }
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(uintptr_t(ra3build::bornCall)),
+                        5, PAGE_EXECUTE_READWRITE, &old)) {
+        Log("online: born-protect-fail seq=%u error=%lu", g_matchSerial,
+            GetLastError());
+        return false;
+    }
+    U rel = U(&onlineBornHook) - ra3build::bornCall - 5;
+    std::memcpy(reinterpret_cast<void*>(uintptr_t(ra3build::bornCall + 1)), &rel,
+                sizeof rel);
+    FlushInstructionCache(GetCurrentProcess(),
+                          reinterpret_cast<void*>(uintptr_t(ra3build::bornCall)), 5);
+    const bool ok = orders::bornSupported(readGame, U(&onlineBornHook));
+    if (!ok) {
+        rel = ra3build::bornTarget - ra3build::bornCall - 5;
+        std::memcpy(reinterpret_cast<void*>(uintptr_t(ra3build::bornCall + 1)),
+                    &rel, sizeof rel);
+        FlushInstructionCache(GetCurrentProcess(),
+                              reinterpret_cast<void*>(uintptr_t(ra3build::bornCall)), 5);
+    }
+    DWORD ignored = 0;
+    VirtualProtect(reinterpret_cast<void*>(uintptr_t(ra3build::bornCall)), 5,
+                   old, &ignored);
+    return ok;
+}
+
+struct EntryHook {
+    U target = 0, stub = 0, forward = 0;
+};
+static EntryHook g_dispatchHook, g_tickHook;
+
+static bool relocatedTo(U target, U stub) {
+    if (!stub) return false;
+    unsigned char op = 0;
+    U rel = 0;
+    return readGame(target, &op, 1) && op == 0xe9 &&
+           readGame(target + 1, &rel, 4) &&
+           U(target + 5 + rel) == stub;
+}
+
+static bool parseForward(U target, U& forward) {
+    unsigned char head[6]{};
+    if (!readGame(target, head, sizeof head)) return false;
+    if (head[0] == 0xe9) {
+        U rel = 0;
+        std::memcpy(&rel, head + 1, 4);
+        forward = target + 5 + rel;
+        return forward != 0 && forward != target;
+    }
+    if (head[0] == 0xff && head[1] == 0x25) {
+        U slot = 0, dest = 0;
+        std::memcpy(&slot, head + 2, 4);
+        if (!wordGame(slot, &dest) || !dest || dest == target) return false;
+        forward = dest;
+        return true;
+    }
+    return false;
+}
+
+static bool buildEntryHook(EntryHook& hook, U target, U copyLen,
+                           const unsigned char* originalBytes, bool passMessage,
+                           void* handler) {
+    if (relocatedTo(target, hook.stub)) return true;
+    unsigned char bytes[16]{};
+    if (!readGame(target, bytes, sizeof bytes)) return false;
+    U forward = 0;
+    U trampoline = 0;
+    bool chained = false;
+    if (parseForward(target, forward)) {
+        chained = true;
+    } else if (std::memcmp(bytes, originalBytes, copyLen) == 0) {
+        trampoline = U(uintptr_t(VirtualAlloc(nullptr, copyLen + 16,
+            MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)));
+        if (!trampoline) return false;
+        std::memcpy(reinterpret_cast<void*>(uintptr_t(trampoline)), bytes, copyLen);
+        auto* p = reinterpret_cast<uint8_t*>(uintptr_t(trampoline + copyLen));
+        p[0] = 0x68;
+        U back = target + copyLen;
+        std::memcpy(p + 1, &back, 4);
+        p[5] = 0xc3;
+        forward = trampoline;
+        FlushInstructionCache(GetCurrentProcess(),
+                              reinterpret_cast<void*>(uintptr_t(trampoline)),
+                              copyLen + 6);
+    } else {
+        Log("online: entry-fail seq=%u target=%08X unknown prologue",
+            g_matchSerial, target);
+        return false;
+    }
+    const U stub = U(uintptr_t(VirtualAlloc(nullptr, 64,
+        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)));
+    if (!stub) return false;
+    auto* code = reinterpret_cast<uint8_t*>(uintptr_t(stub));
+    size_t n = 0;
+    code[n++] = 0x9c; // pushfd
+    code[n++] = 0x60; // pushad
+    if (passMessage) {
+        code[n++] = 0x8b; code[n++] = 0x44; code[n++] = 0x24; code[n++] = 0x28;
+        code[n++] = 0x50; // push message
+    }
+    const U fn = U(uintptr_t(handler));
+    code[n++] = 0xb8; std::memcpy(code + n, &fn, 4); n += 4;
+    code[n++] = 0xff; code[n++] = 0xd0; // call eax
+    if (passMessage) { code[n++] = 0x83; code[n++] = 0xc4; code[n++] = 0x04; }
+    code[n++] = 0x61; // popad
+    code[n++] = 0x9d; // popfd
+    code[n++] = 0x68; std::memcpy(code + n, &forward, 4); n += 4;
+    code[n++] = 0xc3; // push forward; ret
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5,
+                        PAGE_EXECUTE_READWRITE, &old)) return false;
+    unsigned char patch[5]{0xe9};
+    U rel = stub - target - 5;
+    std::memcpy(patch + 1, &rel, 4);
+    std::memcpy(reinterpret_cast<void*>(uintptr_t(target)), patch, 5);
+    FlushInstructionCache(GetCurrentProcess(),
+                          reinterpret_cast<void*>(uintptr_t(target)), 5);
+    DWORD ignored = 0;
+    VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5, old, &ignored);
+    hook.target = target;
+    hook.stub = stub;
+    hook.forward = forward;
+    Log("online: hook-installed seq=%u target=%08X stub=%08X forward=%08X chain=%d",
+        g_matchSerial, target, stub, forward, chained ? 1 : 0);
+    return true;
+}
+
+// ------------------------------------------------------------ match setup
+static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw);
+
+static void publishControlState(LONG state) {
+    if (g_ctrl) InterlockedExchange(&g_ctrl->state, state);
+    Log("online: setup seq=%u outcome=%ld thread=%lu",
+        g_matchSerial, state, GetCurrentThreadId());
+}
+
+static void rejectMatch(corona::Reason reason, const char* where) {
+    if (g_ctrl) InterlockedExchange(&g_ctrl->issue, reason);
+    Log("online: reject seq=%u where=%s reason=%s", g_matchSerial, where,
+        corona::name(reason));
+    publishControlState(SETUP_ISOLATION_FAILED);
+}
+
+static void StartMatch() {
+    if (!g_ctrl || g_ctrl->magic != CTRL_MAGIC ||
+        g_ctrl->version != STATUS_VERSION ||
+        g_ctrl->process != LONG(GetCurrentProcessId()) ||
+        g_ctrl->installed != 1) return;
+    resetMatchState();
+    InterlockedExchange(&g_ctrl->issue, corona::Ok);
+    g_matchSerial = U(InterlockedIncrement(&g_ctrl->tick));
+    InterlockedExchange(&g_ctrl->nextEnabled, 1);
+    InterlockedExchange(&g_ctrl->nextMode, MODE_FULL);
+    InterlockedExchange(&g_ctrl->nextDifficulty, kDifficulty);
+    InterlockedExchange(&g_ctrl->curMode, MODE_FULL);
+    InterlockedExchange(&g_ctrl->curDifficulty, kDifficulty);
+    Log("online: match-begin seq=%u env=%s mode=full difficulty=hard",
+        g_matchSerial, g_corona ? "corona-3.259" : "stock-1.12");
+    const U local = localPlayerObject();
+    U localIndex = 0;
+    if (!local || !wordGame(local + 0x20, &localIndex) ||
+        localIndex < 2 || localIndex >= kMaxSlots ||
+        playerAt(localIndex) != local) {
+        rejectMatch(corona::PlayerIndex, "local");
+        return;
+    }
+    g_localPlayer = local;
+    g_localIndex = localIndex;
+    U targets[kMaxSlots]{};
+    U targetCount = 0;
+    for (U index = 2; index < kMaxSlots; ++index) {
+        const U p = playerAt(index);
+        if (!p) continue;
+        U type = 0, templ = 0, ai = 0, mgr = 0;
+        if (!wordGame(p + 0x2c, &type) || !wordGame(p + 0x10, &templ) ||
+            !wordGame(p + 0x8c, &ai) || !wordGame(p + 0x90, &mgr)) {
+            rejectMatch(corona::PlayerList, "player-fields");
+            return;
+        }
+        if (type != 0) continue;
+        if (!templ) {
+            Log("online: reject-human slot=%u no-template", index);
+            publishControlState(SETUP_UNAVAILABLE);
+            return;
+        }
+        if (ai || mgr) {
+            Log("online: reject-human slot=%u existing-ai ai=%08X mgr=%08X",
+                index, ai, mgr);
+            publishControlState(SETUP_EXISTING);
+            return;
+        }
+        targets[index] = p;
+        ++targetCount;
+    }
+    if (!targetCount || !targets[localIndex]) {
+        rejectMatch(corona::PlayerMismatch, "targets");
+        return;
+    }
+    char slotList[128]{};
+    size_t used = 0;
+    for (U index = 2; index < kMaxSlots; ++index) {
+        if (!targets[index]) continue;
+        const int n = std::snprintf(slotList + used, sizeof slotList - used,
+                                    "%s%u", used ? "," : "", index);
+        if (n < 0 || size_t(n) >= sizeof slotList - used) break;
+        used += size_t(n);
+    }
+    Log("online: targets seq=%u local=%u slots=[%s] count=%u",
+        g_matchSerial, localIndex, slotList, targetCount);
+    battle::client.refresh();
+    const auto native = orders::playerRoute(readGame,
+        [](U) { return false; });
+    const auto client = orders::playerRoute(readGame,
+        [](U dest) { return battle::client.owns(dest); });
+    Log("online: route seq=%u client=%s native=%s player-route=%s",
+        g_matchSerial, battle::client.label(), corona::name(native),
+        corona::name(client));
+    if (!sel::supported(readGame)) {
+        rejectMatch(corona::Selection, "selection");
+        return;
+    }
+    const bool production = orders::productionBuild(readGame);
+    Log("online: production seq=%u supported=%d", g_matchSerial,
+        production ? 1 : 0);
+    if (!production) {
+        rejectMatch(corona::Production, "production");
+        return;
+    }
+    if (!handoff::nativeBuild(readGame)) {
+        rejectMatch(corona::Connection, "handoff");
+        return;
+    }
+    if (!installOrderHooks()) {
+        rejectMatch(corona::Connection, "order-hooks");
+        return;
+    }
+    if (!installBornHook()) {
+        rejectMatch(corona::Connection, "born-hook");
+        return;
+    }
+    static const unsigned char dispatchBytes[6] = {
+        0x81, 0xec, 0x98, 0x02, 0x00, 0x00};
+    if (!buildEntryHook(g_dispatchHook, ra3build::dispatch, 6,
+                        dispatchBytes, true, reinterpret_cast<void*>(&onDispatchEntry))) {
+        rejectMatch(corona::Dispatch, "dispatch-hook");
+        return;
+    }
+    static const unsigned char tickBytes[] = {
+        0xa1, 0x84, 0xde, 0xcd, 0x00};
+    static const unsigned char tickBytesRetail[] = {
+        0xa1, 0xe4, 0x8c, 0xcd, 0x00};
+    if (!buildEntryHook(g_tickHook, ra3build::tickEntry, 5,
+                        ra3build::retail ? tickBytesRetail : tickBytes, false,
+                        reinterpret_cast<void*>(&onTickEntry))) {
+        rejectMatch(corona::Dispatch, "tick-hook");
+        return;
+    }
+    publishControlState(SETUP_STARTED);
+    auto create = reinterpret_cast<CreateAiFn>(uintptr_t(ra3build::createAI));
+    for (U index = 2; index < kMaxSlots; ++index) {
+        const U p = targets[index];
+        if (!p) continue;
+        create(reinterpret_cast<void*>(uintptr_t(p)), 1, 1, int(kDifficulty));
+        U ai = 0, mgr = 0;
+        if (!wordGame(p + 0x8c, &ai) || !ai ||
+            !wordGame(p + 0x90, &mgr) || !mgr) {
+            Log("online: create-fail seq=%u slot=%u player=%08X ai=%08X mgr=%08X",
+                g_matchSerial, index, p, ai, mgr);
+            publishControlState(SETUP_FAILED);
+            return;
+        }
+        Slot& s = g_slots[index];
+        s.active = true;
+        s.match = {g_matchSerial, index, p, ai, mgr};
+        s.paused = false;
+        ++g_slotCount;
+        Log("online: create seq=%u slot=%u player=%08X ai=%08X mgr=%08X difficulty=%ld",
+            g_matchSerial, index, p, ai, mgr, kDifficulty);
+    }
+    g_gameThread = GetCurrentThreadId();
+    InterlockedExchange(&g_ready, 1);
+    InterlockedExchange(&g_ctrl->player, LONG(local));
+    InterlockedExchange(&g_ctrl->ai, LONG(g_slots[localIndex].match.ai));
+    InterlockedExchange(&g_ctrl->mgr, LONG(g_slots[localIndex].match.manager));
+    InterlockedExchange(&g_ctrl->aiPaused, 0);
+    publishControlState(SETUP_READY);
+    g_timerThread = GetCurrentThreadId();
+    g_timer = SetTimer(nullptr, 0, 25, onInputTimer);
+    if (!g_timer) Log("online: input-timer-fail seq=%u error=%lu",
+                      g_matchSerial, GetLastError());
+    publishLocal();
+    Log("online: ready seq=%u local=%u slots=[%s] count=%u",
+        g_matchSerial, localIndex, slotList, targetCount);
+}
+
+static void __attribute__((force_align_arg_pointer)) OnTeamSetupHook() {
+    if (InterlockedExchange(&g_inTeamHook, 1) != 0) return;
+    StartMatch();
+    InterlockedExchange(&g_inTeamHook, 0);
+}
+
+static bool installTeamSetupHook() {
+    static const unsigned char prologue[8] = {
+        0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xd9};
+    U target = ra3build::teamSetup;
+    unsigned char bytes[8]{};
+    if (!readGame(target, bytes, sizeof bytes) ||
+        std::memcmp(bytes, prologue, 5) != 0) {
+        Log("online: team-hook prologue mismatch at %08X", target);
+        return false;
+    }
+    auto* stub = reinterpret_cast<uint8_t*>(VirtualAlloc(nullptr, 64,
+        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    auto* tramp = reinterpret_cast<uint8_t*>(VirtualAlloc(nullptr, 64,
+        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!stub || !tramp) return false;
+    size_t n = 0;
+    stub[n++] = 0x9c;
+    stub[n++] = 0x60;
+    stub[n++] = 0xe8;
+    int32_t rel = int32_t((reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(&OnTeamSetupHook))) - (stub + n + 4));
+    std::memcpy(stub + n, &rel, 4);
+    n += 4;
+    stub[n++] = 0x61;
+    stub[n++] = 0x9d;
+    stub[n++] = 0xff;
+    stub[n++] = 0x25;
+    const U trampAddr = U(uintptr_t(tramp));
+    std::memcpy(stub + n, &trampAddr, 4);
+    n += 4;
+    std::memcpy(tramp, bytes, 5);
+    tramp[5] = 0xe9;
+    int32_t back = int32_t((target + 5) - (U(uintptr_t(tramp)) + 10));
+    std::memcpy(tramp + 6, &back, 4);
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5,
+                        PAGE_EXECUTE_READWRITE, &old)) return false;
+    unsigned char patch[5]{0xe9};
+    U relJump = U(uintptr_t(stub)) - target - 5;
+    std::memcpy(patch + 1, &relJump, 4);
+    std::memcpy(reinterpret_cast<void*>(uintptr_t(target)), patch, 5);
+    DWORD ignored = 0;
+    VirtualProtect(reinterpret_cast<void*>(uintptr_t(target)), 5, old, &ignored);
+    FlushInstructionCache(GetCurrentProcess(),
+                          reinterpret_cast<void*>(uintptr_t(target)), 5);
+    Log("online: team-hook installed at %08X stub=%08X tramp=%08X",
+        target, U(uintptr_t(stub)), U(uintptr_t(tramp)));
+    return true;
+}
+
+// The dispatch-entry stub calls this before the native dispatcher. It
+// extracts a plugin event, normalizes the native save-team loop to the group
+// argument only, then applies the event on every client.
+static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) {
+    if (!g_ready || g_inTeamHook || GetCurrentThreadId() != g_gameThread ||
+        !raw) return;
+    const U msg = U(uintptr_t(raw));
+    if (!sel::valid(msg)) return;
+    U hq = 0;
+    if (!wordGame(ra3build::humanQueue, &hq) || !sel::valid(hq)) return;
+    orders::Header h{};
+    if (!SafeRead(reinterpret_cast<const uint8_t*>(raw) + 8, &h)) return;
+    if (h.queue != hq || h.kind != orders::saveTeam ||
+        h.index < 2 || h.index >= kMaxSlots) return;
+    Slot& s = g_slots[h.index];
+    if (!s.active || !online::current(readGame, s.match)) return;
+    if (!sel::valid(h.args) || !h.count || h.count > h.capacity ||
+        h.count > sel::limit + 1) return;
+    orders::Arg first{};
+    if (!wordGame(h.args, &first) || first.type != 0 ||
+        !online::eventGroup(first.value)) return;
+    const U group = first.value;
+    U ids[sel::limit]{};
+    U count = 0;
+    bool valid = true;
+    for (U i = 1; i < h.count; ++i) {
+        orders::Arg a{};
+        if (!wordGame(h.args + i * sizeof(a), &a) || a.type != 4 ||
+            !a.value || count >= sel::limit) {
+            valid = false;
+            break;
+        }
+        ids[count++] = a.value;
+    }
+    const U one = 1;
+    if (!SafeWrite(msg + 0x14, &one, sizeof one))
+        Log("online: event-count-reset-fail seq=%u slot=%u group=%u",
+            g_matchSerial, h.index, group);
+    if (!valid) {
+        Log("online: event-invalid seq=%u frame=%u slot=%u group=%u",
+            g_matchSerial, gameFrame(), h.index, group);
+        return;
+    }
+    char text[256]{};
+    formatIds(text, sizeof text, ids, count);
+    Log("online: dispatch seq=%u frame=%u slot=%u group=%u count=%u ids=[%s]",
+        g_matchSerial, gameFrame(), h.index, group, count, text);
+    applyEvent(s, group, ids, count, gameFrame());
+}
+
+// ---------------------------------------------------------- launcher setup
+static bool isGameProcess() {
+    char p[MAX_PATH]{};
+    GetModuleFileNameA(nullptr, p, MAX_PATH);
+    for (char* q = p; *q; ++q)
+        if (*q >= 'A' && *q <= 'Z') *q += 32;
+    const char* leaf = std::strrchr(p, '\\');
+    return std::strcmp(leaf ? leaf + 1 : p, "ra3_1.12.game") == 0;
+}
+
+static void openLog(HMODULE self) {
+    wchar_t path[MAX_PATH]{};
+    wchar_t dir[MAX_PATH]{};
+    if (ReadRuntimeDirectory(dir, MAX_PATH)) {
+        swprintf(path, MAX_PATH, L"%lsadjutant.log", dir);
+    } else {
+        wchar_t module[MAX_PATH]{};
+        GetModuleFileNameW(self, module, MAX_PATH);
+        wchar_t* slash = std::wcsrchr(module, L'\\');
+        if (!slash) slash = std::wcsrchr(module, L'/');
+        if (slash) slash[1] = 0;
+        swprintf(path, MAX_PATH, L"%lsadjutant.log", module);
+    }
+    g_log = CreateFileW(path, FILE_APPEND_DATA,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE,
+                        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (g_log == INVALID_HANDLE_VALUE) {
+        wchar_t tmp[MAX_PATH]{};
+        GetTempPathW(MAX_PATH, tmp);
+        swprintf(path, MAX_PATH, L"%lsra3_adjutant.log", tmp);
+        g_log = CreateFileW(path, FILE_APPEND_DATA,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+}
+
+static void closeCtrlBlock();
+
+static void openCtrlBlock() {
+    if (g_ctrlMap) return;
+    HANDLE hMap = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr,
+        PAGE_READWRITE, 0, sizeof(CtrlBlock), kCtrlName);
+    const DWORD err = GetLastError();
+    if (!hMap) {
+        Log("control: create failed, error=%lu", err);
+        return;
+    }
+    if (err == ERROR_ALREADY_EXISTS) {
+        Log("control: channel already in use; leaving its owner unchanged");
+        CloseHandle(hMap);
+        return;
+    }
+    g_ctrlMap = hMap;
+    g_ctrl = static_cast<CtrlBlock*>(MapViewOfFile(g_ctrlMap, FILE_MAP_ALL_ACCESS,
+                                                   0, 0, sizeof(CtrlBlock)));
+    if (!g_ctrl) {
+        Log("control: map failed, error=%lu", GetLastError());
+        closeCtrlBlock();
+        return;
+    }
+    ZeroMemory(g_ctrl, sizeof(*g_ctrl));
+    g_ctrl->nextMode = MODE_FULL;
+    g_ctrl->nextEnabled = 1;
+    g_ctrl->nextDifficulty = kDifficulty;
+    g_ctrl->process = LONG(GetCurrentProcessId());
+    g_ctrl->version = STATUS_VERSION;
+    InterlockedExchange(&g_ctrl->magic, CTRL_MAGIC);
+    Log("control: online, version=%ld pid=%ld", g_ctrl->version, g_ctrl->process);
+}
+
+static void closeCtrlBlock() {
+    if (g_ctrl) UnmapViewOfFile(g_ctrl);
+    g_ctrl = nullptr;
+    if (g_ctrlMap) CloseHandle(g_ctrlMap);
+    g_ctrlMap = nullptr;
+}
+
+extern "C" __declspec(dllexport) LRESULT CALLBACK AdjHookProc(int code,
+        WPARAM wParam, LPARAM lParam) {
+    static bool once = false;
+    if (!once) {
+        once = true;
+        HMODULE hm = nullptr;
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCSTR>(&AdjHookProc), &hm) && hm) {
+            char p[MAX_PATH]{};
+            if (GetModuleFileNameA(hm, p, MAX_PATH)) LoadLibraryA(p);
+        }
+    }
+    return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(hModule);
+        if (!isGameProcess()) return TRUE;
+        openLog(hModule);
+        Log("");
+        Log("================================================");
+        Log("RA3 Online Adjutant v" ADJUTANT_VERSION " (%s) loaded",
+            ra3build::tag);
+        Log("  control via adjutant_launcher.exe (shared memory)");
+        Log("================================================");
+        openCtrlBlock();
+        if (g_ctrl) {
+            InterlockedExchange(&g_ctrl->build,
+                ra3build::retail ? BUILD_RETAIL : BUILD_STEAM);
+            const auto edition = corona::detect(GetCommandLineW());
+            if (edition == corona::Edition::Unsupported) {
+                Log("online: unsupported environment");
+                InterlockedExchange(&g_ctrl->issue, corona::UnsupportedMod);
+                InterlockedExchange(&g_ctrl->installed, -1);
+                return TRUE;
+            }
+            g_corona = edition == corona::Edition::Corona;
+            orders::coronaMode = g_corona;
+            InterlockedExchange(&g_ctrl->env,
+                g_corona ? ENV_CORONA : ENV_STOCK);
+            Log("online: env=%s build=%s", g_corona ? "corona-3.259" : "stock-1.12",
+                ra3build::tag);
+            auto read = readGame;
+            const bool supported = sel::supported(read);
+            if (supported) {
+                corona::Provider provider = corona::Provider::Stock;
+                if (g_corona) {
+                    provider = corona::provider(read, orders::dispatch, corona::owner);
+                    Log("online: dispatcher=%s", corona::providerName(provider));
+                }
+                const auto issue = g_corona ? orders::checkIsolation(read)
+                    : orders::checkIsolation(read, orders::dispatch,
+                                             orders::playerFill, corona::owner, true);
+                Log("online: menu issue=%s production=%d handoff=%d",
+                    corona::name(issue), int(orders::productionBuild(read)),
+                    int(handoff::nativeBuild(read)));
+                InterlockedExchange(&g_ctrl->issue, issue);
+            } else {
+                Log("online: unsupported game build");
+                InterlockedExchange(&g_ctrl->issue, corona::Selection);
+            }
+            InterlockedExchange(&g_ctrl->installed,
+                supported && installTeamSetupHook() ? 1 : -1);
+            HANDLE panel = CreateThread(nullptr, 0, panelThread, nullptr, 0, nullptr);
+            if (panel) CloseHandle(panel);
+        }
+    } else if (reason == DLL_PROCESS_DETACH) {
+        closeCtrlBlock();
+        if (g_log != INVALID_HANDLE_VALUE) {
+            CloseHandle(g_log);
+            g_log = INVALID_HANDLE_VALUE;
+        }
+    }
+    return TRUE;
+}

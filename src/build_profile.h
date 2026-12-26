@@ -94,4 +94,12 @@ constexpr U bornTarget = retail ? 0x00771F40u : 0x007B0420u;
 constexpr U bornContext = 0xCD8B5256u; // push esi; push edx; mov ecx, ebp
 constexpr U bornHead0 = 0x0424448Bu;   // mov eax, [esp+4]
 constexpr U bornHead1 = 0x0380808Bu;   // mov eax, [eax+0x380]
+
+// Online alpha-1 hooks and command injection. The UI command queue is the
+// same queue the native save-team action writes before the game copies
+// commands into humanQueue. The per-frame recorder tick runs before that
+// frame's humanQueue collection.
+constexpr U uiQueue = retail ? 0x00CE2FB8u : 0x00CE8148u;
+constexpr U makeUiOrder = retail ? 0x0060C4A0u : 0x0064B300u;
+constexpr U tickEntry = retail ? 0x00625CE0u : 0x00664C10u;
 } // namespace ra3build
