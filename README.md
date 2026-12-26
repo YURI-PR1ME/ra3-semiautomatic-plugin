@@ -2,6 +2,8 @@
 
 > 联机多槽位 alpha-1b 测试版的说明、限制和日志核对方法见
 > [online-alpha1.md](online-alpha1.md)。
+> alpha-1b 的实机结果、根因分析和 beta1 交接事项见
+> [online-alpha1b-handoff.md](online-alpha1b-handoff.md)。
 
 基于 2.5.2。覆盖 Steam 和零售（分发版）1.12，各自支持原版与日冕 3.259 的版本识别。当前测试场景是在 RA3BattleNet 运行时进入单机遭遇战。创建成功只证明本地初始化通过，无法证明真人联机中的 AI 状态和指令能在每台电脑上一致执行。
 
