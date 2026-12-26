@@ -735,8 +735,9 @@ static void logFogState() {
     U type = 0, ai = 0, mgr = 0, list = 0, localList = 0, view = 0, viewIndex = 0;
     U templatePtr = 0, templateVt = 0, templateFlag = 0;
     U aiVt = 0, aiVirt = 0, viewType = 0, viewAi = 0, viewMgr = 0;
-    unsigned char f106 = 0, f123c = 0;
-    unsigned char viewF106 = 0, viewF123c = 0;
+    U logic = 0, logic170 = 0, logic15c = 0;
+    unsigned char f106 = 0, f107 = 0, f123c = 0;
+    unsigned char viewF106 = 0, viewF107 = 0, viewF123c = 0;
     wordGame(g_localPlayer + 0x2c, &type);
     wordGame(g_localPlayer + 0x8c, &ai);
     wordGame(g_localPlayer + 0x90, &mgr);
@@ -749,7 +750,12 @@ static void logFogState() {
         wordGame(ai, &aiVt);
         if (aiVt) wordGame(aiVt + 0x2c, &aiVirt);
     }
+    if (wordGame(ra3build::gameLogic, &logic) && sel::valid(logic)) {
+        wordGame(logic + 0x170, &logic170);
+        wordGame(logic + 0x15c, &logic15c);
+    }
     readGame(g_localPlayer + 0x106, &f106, 1);
+    readGame(g_localPlayer + 0x107, &f107, 1);
     readGame(g_localPlayer + 0x123c, &f123c, 1);
     if (wordGame(ra3build::players, &list) && sel::valid(list)) {
         wordGame(list + 0x28, &localList);
@@ -761,17 +767,19 @@ static void logFogState() {
         wordGame(view + 0x8c, &viewAi);
         wordGame(view + 0x90, &viewMgr);
         readGame(view + 0x106, &viewF106, 1);
+        readGame(view + 0x107, &viewF107, 1);
         readGame(view + 0x123c, &viewF123c, 1);
     }
     Log("online: fog seq=%u frame=%u slot=%u local=%08X type=%u ai=%08X "
-        "mgr=%08X flag106=%u flag123c=%u list=%08X listLocal=%08X view=%08X "
-        "viewIndex=%u viewType=%u viewAi=%08X viewMgr=%08X viewFlag106=%u "
-        "viewFlag123c=%u tpl=%08X tplFlag=%u aiVt=%08X aiVirt=%08X births=%u "
-        "born=%u birthThread=%lu",
+        "mgr=%08X flag106=%u flag107=%u flag123c=%u list=%08X listLocal=%08X "
+        "view=%08X viewIndex=%u viewType=%u viewAi=%08X viewMgr=%08X "
+        "viewFlag106=%u viewFlag107=%u viewFlag123c=%u tpl=%08X tplFlag=%u "
+        "aiVt=%08X aiVirt=%08X logic170=%08X logic15c=%08X births=%u born=%u "
+        "birthThread=%lu",
         g_matchSerial, gameFrame(), s.match.index, g_localPlayer, type, ai, mgr,
-        U(f106), U(f123c), list, localList, view, viewIndex,
-        viewType, viewAi, viewMgr, U(viewF106), U(viewF123c), templatePtr,
-        templateFlag, aiVt, aiVirt,
+        U(f106), U(f107), U(f123c), list, localList, view, viewIndex,
+        viewType, viewAi, viewMgr, U(viewF106), U(viewF107), U(viewF123c),
+        templatePtr, templateFlag, aiVt, aiVirt, logic170, logic15c,
         U(g_birthCalls), U(g_birthAssigned), (unsigned long)g_lastBirthThread);
 }
 
