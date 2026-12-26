@@ -133,6 +133,7 @@ struct Slot {
     U aiLog = 0;
     U fillLog = 0;
     U bornLog = 0;
+    U bornMiss = 0;
     U transferLog = 0;
 };
 static Slot g_slots[kMaxSlots];
@@ -157,6 +158,9 @@ static UINT_PTR g_timer = 0;
 static DWORD g_timerThread = 0;
 static U g_lastTickFrame = 0;
 static U g_fogNextFrame = 0;
+static volatile LONG g_birthCalls = 0, g_birthAssigned = 0;
+static volatile LONG g_birthProbe = 0, g_bornCtx = 0;
+static volatile LONG g_lastBirthThread = 0;
 
 // Panel snapshots. The game thread writes only these atomics; the panel
 // thread never dereferences a game object.
@@ -240,6 +244,11 @@ static void resetMatchState() {
     g_gameThread = 0;
     g_lastTickFrame = 0;
     g_fogNextFrame = 0;
+    InterlockedExchange(&g_birthCalls, 0);
+    InterlockedExchange(&g_birthAssigned, 0);
+    InterlockedExchange(&g_birthProbe, 0);
+    InterlockedExchange(&g_bornCtx, 0);
+    InterlockedExchange(&g_lastBirthThread, 0);
     g_inFlightMsg = nullptr;
     g_inFlightSlot = nullptr;
     InterlockedExchange(&g_ready, 0);
@@ -414,6 +423,9 @@ using ReleaseFn = void (__cdecl *)(void*);
 using TransferFn = void (__attribute__((thiscall)) *)(void*, void*, int);
 using MakeOrderFn = void* (__attribute__((thiscall)) *)(void*, U);
 using AddArgFn = void (__attribute__((thiscall)) *)(void*, U);
+// 0x7B0420 takes (producer, new unit) on the stack and ignores ECX; the
+// producer's ProductionUpdate object is left in ECX at the call site. Capture
+// and forward that register unchanged so the hook has the same ABI.
 using BornFn = void (__attribute__((thiscall)) *)(void*, void*, void*);
 using AiManagerLookupFn = U (__attribute__((thiscall)) *)(U, const U*);
 
@@ -676,6 +688,42 @@ static bool localSlotCurrent() {
            online::current(readGame, g_slots[g_localIndex].match);
 }
 
+static U activeSlotForPlayer(U player) {
+    for (U i = 2; i < kMaxSlots; ++i) {
+        if (g_slots[i].active && g_slots[i].match.player == player)
+            return i;
+    }
+    return 0;
+}
+
+// Temporary alpha-1b production diagnostics. A human-produced unit has been
+// reported without inheritance; these read-only lines establish whether the
+// production notification fires, on which thread, and with which objects.
+static void logBornSample(const char* tag, U slot, void* context,
+                          void* producer, void* unit, DWORD tid,
+                          const handoff::Ref* tracked) {
+    U pid = 0, uid = 0, producerOwner = 0, producerTeam = 0;
+    U owner = 0, team = 0, vt = 0, flags = 0;
+    wordGame(U(uintptr_t(producer)) + 0xdc, &pid);
+    wordGame(U(uintptr_t(producer)) + 0x418, &producerOwner);
+    wordGame(U(uintptr_t(producer)) + 0x414, &producerTeam);
+    wordGame(U(uintptr_t(unit)) + 0xdc, &uid);
+    wordGame(U(uintptr_t(unit)) + 0x418, &owner);
+    wordGame(U(uintptr_t(unit)) + 0x414, &team);
+    wordGame(U(uintptr_t(unit)), &vt);
+    wordGame(U(uintptr_t(unit)) + 0xcc, &flags);
+    if (!slot) slot = activeSlotForPlayer(owner);
+    Log("online: %s seq=%u frame=%u slot=%u tid=%lu gameThread=%lu "
+        "ctx=%08X producer=%08X pid=%u producerOwner=%08X "
+        "producerTeam=%08X tracked=%08X unit=%08X uid=%u owner=%08X team=%08X "
+        "vt=%08X flags=%08X",
+        tag, g_matchSerial, gameFrame(), slot, (unsigned long)tid,
+        (unsigned long)g_gameThread, U(uintptr_t(context)),
+        U(uintptr_t(producer)), pid, producerOwner, producerTeam,
+        tracked ? tracked->object : 0, U(uintptr_t(unit)), uid, owner, team,
+        vt, flags);
+}
+
 // Temporary alpha-1b fog diagnostic. The engine chooses the fog/visibility
 // Player from Player+0x106, Player+0x123c and PlayerList+0x80 when the local
 // player is an observer; with its own AI installed, +0x8c also takes the
@@ -685,22 +733,46 @@ static void logFogState() {
     if (g_localIndex < 2 || g_localIndex >= kMaxSlots || !g_localPlayer) return;
     const Slot& s = g_slots[g_localIndex];
     U type = 0, ai = 0, mgr = 0, list = 0, localList = 0, view = 0, viewIndex = 0;
+    U templatePtr = 0, templateVt = 0, templateFlag = 0;
+    U aiVt = 0, aiVirt = 0, viewType = 0, viewAi = 0, viewMgr = 0;
     unsigned char f106 = 0, f123c = 0;
+    unsigned char viewF106 = 0, viewF123c = 0;
     wordGame(g_localPlayer + 0x2c, &type);
     wordGame(g_localPlayer + 0x8c, &ai);
     wordGame(g_localPlayer + 0x90, &mgr);
+    wordGame(g_localPlayer + 0x10, &templatePtr);
+    if (templatePtr) {
+        wordGame(templatePtr, &templateVt);
+        if (templateVt) wordGame(templateVt + 4, &templateFlag);
+    }
+    if (ai) {
+        wordGame(ai, &aiVt);
+        if (aiVt) wordGame(aiVt + 0x2c, &aiVirt);
+    }
     readGame(g_localPlayer + 0x106, &f106, 1);
     readGame(g_localPlayer + 0x123c, &f123c, 1);
     if (wordGame(ra3build::players, &list) && sel::valid(list)) {
         wordGame(list + 0x28, &localList);
         wordGame(list + 0x80, &view);
     }
-    if (view && sel::valid(view)) wordGame(view + 0x20, &viewIndex);
+    if (view && sel::valid(view)) {
+        wordGame(view + 0x20, &viewIndex);
+        wordGame(view + 0x2c, &viewType);
+        wordGame(view + 0x8c, &viewAi);
+        wordGame(view + 0x90, &viewMgr);
+        readGame(view + 0x106, &viewF106, 1);
+        readGame(view + 0x123c, &viewF123c, 1);
+    }
     Log("online: fog seq=%u frame=%u slot=%u local=%08X type=%u ai=%08X "
         "mgr=%08X flag106=%u flag123c=%u list=%08X listLocal=%08X view=%08X "
-        "viewIndex=%u",
+        "viewIndex=%u viewType=%u viewAi=%08X viewMgr=%08X viewFlag106=%u "
+        "viewFlag123c=%u tpl=%08X tplFlag=%u aiVt=%08X aiVirt=%08X births=%u "
+        "born=%u birthThread=%lu",
         g_matchSerial, gameFrame(), s.match.index, g_localPlayer, type, ai, mgr,
-        U(f106), U(f123c), list, localList, view, viewIndex);
+        U(f106), U(f123c), list, localList, view, viewIndex,
+        viewType, viewAi, viewMgr, U(viewF106), U(viewF123c), templatePtr,
+        templateFlag, aiVt, aiVirt,
+        U(g_birthCalls), U(g_birthAssigned), (unsigned long)g_lastBirthThread);
 }
 
 static void queueSelection(U group) {
@@ -1073,29 +1145,54 @@ static void __attribute__((naked, noinline)) onlineGroupEntry() {
 
 static void __attribute__((thiscall))
 onlineBornHook(void* context, void* producer, void* unit) {
-    if (g_ready && GetCurrentThreadId() == g_gameThread && !g_inTeamHook) {
-        online::Born result{};
-        const U si = online::inheritFirst(
+    const DWORD tid = GetCurrentThreadId();
+    InterlockedIncrement(&g_birthCalls);
+    InterlockedExchange(&g_lastBirthThread, LONG(tid));
+    online::Born result{};
+    U si = 0;
+    if (g_ready && tid == g_gameThread && !g_inTeamHook) {
+        si = online::inheritFirst(
             readGame, g_slots, kMaxSlots, U(uintptr_t(producer)),
             U(uintptr_t(unit)), result);
-        if (si >= 2 && si < kMaxSlots) {
-            Slot& s = g_slots[si];
-            if (s.bornLog < kBornLogLimit) {
-                ++s.bornLog;
-                Log("online: born seq=%u frame=%u slot=%u producer=%u unit=%u team=%08X transfer=%d",
-                    g_matchSerial, gameFrame(), si, result.producer,
-                    result.unit.id, result.team, result.needTransfer ? 1 : 0);
+    }
+    if (si >= 2 && si < kMaxSlots) {
+        Slot& s = g_slots[si];
+        InterlockedIncrement(&g_birthAssigned);
+        if (s.bornLog < kBornLogLimit) {
+            ++s.bornLog;
+            Log("online: born seq=%u frame=%u slot=%u producer=%u unit=%u team=%08X transfer=%d",
+                g_matchSerial, gameFrame(), si, result.producer,
+                result.unit.id, result.team, result.needTransfer ? 1 : 0);
+        }
+        if (result.needTransfer) {
+            if (s.bornCount < sel::limit) {
+                s.born[s.bornCount++] = {result.unit.id, result.unit.object, 0};
+            } else {
+                Log("online: born-overflow seq=%u slot=%u id=%u",
+                    g_matchSerial, si, result.unit.id);
             }
-            if (result.needTransfer) {
-                if (s.bornCount < sel::limit) {
-                    s.born[s.bornCount++] = {result.unit.id, result.unit.object, 0};
-                } else {
-                    Log("online: born-overflow seq=%u slot=%u id=%u",
-                        g_matchSerial, si, result.unit.id);
+        }
+        if (InterlockedIncrement(&g_bornCtx) <= 8)
+            logBornSample("born-ctx", si, context, producer, unit, tid, nullptr);
+    } else if (g_ready) {
+        U pid = 0;
+        if (wordGame(U(uintptr_t(producer)) + 0xdc, &pid) && pid) {
+            for (U x = 2; x < kMaxSlots; ++x) {
+                Slot& s = g_slots[x];
+                if (!s.active) continue;
+                const handoff::Ref* row = s.control.find(pid);
+                if (!row) continue;
+                if (s.bornMiss < 8) {
+                    ++s.bornMiss;
+                    logBornSample("born-miss", x, context, producer, unit, tid,
+                                  row);
                 }
+                break;
             }
         }
     }
+    if (g_ready && InterlockedIncrement(&g_birthProbe) <= 8)
+        logBornSample("born-probe", 0, context, producer, unit, tid, nullptr);
     auto original = reinterpret_cast<BornFn>(uintptr_t(ra3build::bornTarget));
     original(context, producer, unit);
 }
@@ -1443,6 +1540,9 @@ static void StartMatch() {
         rejectMatch(corona::Connection, "born-hook");
         return;
     }
+    Log("online: born-hook seq=%u call=%08X hook=%08X target=%08X",
+        g_matchSerial, ra3build::bornCall, U(&onlineBornHook),
+        ra3build::bornTarget);
     static const unsigned char dispatchBytes[6] = {
         0x81, 0xec, 0x98, 0x02, 0x00, 0x00};
     if (!buildEntryHook(g_dispatchHook, ra3build::dispatch, 6,

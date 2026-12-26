@@ -218,11 +218,11 @@ Born inherit(Read read, const Match &m, U producerObject, U unitObject,
     return result;
 }
 
-// The production notification's first (thiscall) argument is not a Player.
 // Find the owning slot from each slot's own producer list and the unit's
 // Player at +0x418; inherit() verifies that ownership. A notification for an
 // unrelated AI player, or for a producer no slot has taken back, reaches no
-// slot and returns zero.
+// slot and returns zero. Slot selection does not depend on the production
+// callback's context register.
 template<class Read, class SlotT>
 U inheritFirst(Read read, SlotT *slots, U count, U producerObject,
                U unitObject, Born &found) {
