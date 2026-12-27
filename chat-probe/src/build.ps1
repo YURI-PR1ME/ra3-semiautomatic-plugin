@@ -1,6 +1,7 @@
 param(
     [string]$CompilerDir = '',
-    [string]$OutDir = ''
+    [string]$OutDir = '',
+    [switch]$Legacy06
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,11 @@ $common = @(
     '-static', '-static-libgcc', '-static-libstdc++'
 )
 
+if (!$Legacy06) {
+    $common += '-DCHATPROBE_ECHO'
+    & (Join-Path $root 'panel\build.ps1') -OutDir $OutDir
+    if ($LASTEXITCODE) {throw "Panel build failed"}
+}
 $dll = Join-Path $OutDir 'chat_probe.dll'
 & $gxx @common -shared -o $dll (Join-Path $here 'chat_probe.cpp') `
     -lkernel32 -luser32
@@ -37,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw "chat_probe.dll 构建失败" }
 
 $exe = Join-Path $OutDir 'chat_probe_injector.exe'
 & $gxx @common -mwindows -o $exe (Join-Path $here 'chat_probe_injector.cpp') `
-    -lkernel32 -luser32 -ladvapi32
+    -lkernel32 -luser32 -ladvapi32 -lgdi32
 if ($LASTEXITCODE -ne 0) { throw "chat_probe_injector.exe 构建失败" }
 
 Get-Item -LiteralPath $dll, $exe | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize

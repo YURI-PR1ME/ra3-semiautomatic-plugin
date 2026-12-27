@@ -1,10 +1,12 @@
-// Companion injector for chat_probe.dll.
+// Companion injector for chat_probe.dll 0.6.
 //
 // Run this before or at Red Alert 3 startup. It waits for the 32-bit
-// ra3_1.12.game process, injects chat_probe.dll, and displays the location
-// of the test log. The injected DLL then waits for F8 to be pressed in the
-// preparation room. It does not launch, patch, or modify any game file and
-// does not use OCR, mouse clicks, or keyboard simulation.
+// ra3_1.12.game process, injects chat_probe.dll, and monitors VIEW6 records
+// for that process in this package's log. The injected DLL automatically sends ADJ1 player-config
+// messages when it sees the room and when the room roster gains a player.
+// F8 remains available as a manual diagnostic send. It does not launch, patch,
+// or modify any game file and does not use OCR, mouse clicks, or keyboard
+// simulation for the automatic path.
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -16,13 +18,22 @@
 #include <cwchar>
 #include <string>
 #include <vector>
+#ifdef CHATPROBE_ECHO
+#include "launch_echo.h"
+#else
+#include "monitor.h"
+#endif
 
 namespace {
 
 constexpr wchar_t kGameExe[] = L"ra3_1.12.game";
 constexpr wchar_t kProbeDll[] = L"chat_probe.dll";
 constexpr wchar_t kProbeLog[] = L"chat_probe.log";
-constexpr const wchar_t* kTitle = L"RA3 Chat Probe 0.4";
+#ifdef CHATPROBE_ECHO
+constexpr const wchar_t* kTitle = L"RA3 Chat Probe 0.8";
+#else
+constexpr const wchar_t* kTitle = L"RA3 Chat Probe 0.6";
+#endif
 
 std::wstring DirectoryOf(std::wstring path) {
     size_t slash = path.find_last_of(L"\\/");
@@ -75,7 +86,7 @@ std::vector<DWORD> FindGameProcesses() {
     return pids;
 }
 
-bool IsModuleLoaded(DWORD pid, const std::wstring& leafName) {
+bool IsModuleLoaded(DWORD pid, const std::wstring& leafName, std::wstring* loaded=nullptr) {
     HANDLE snap = CreateToolhelp32Snapshot(
         TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snap == INVALID_HANDLE_VALUE) return false;
@@ -87,6 +98,7 @@ bool IsModuleLoaded(DWORD pid, const std::wstring& leafName) {
             std::wstring modulePath = entry.szExePath;
             if (_wcsicmp(LeafOf(modulePath).c_str(), leafName.c_str()) == 0 ||
                 _wcsicmp(entry.szModule, leafName.c_str()) == 0) {
+                if(loaded)*loaded=modulePath;
                 found = true;
                 break;
             }
@@ -204,11 +216,6 @@ bool InjectDll(DWORD pid, const std::wstring& dllPath, std::wstring* reason) {
     return ok;
 }
 
-void ShowInfo(const std::wstring& text) {
-    MessageBoxW(nullptr, text.c_str(), kTitle,
-                MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
-}
-
 void ShowError(const std::wstring& text) {
     MessageBoxW(nullptr, text.c_str(), kTitle,
                 MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
@@ -225,11 +232,55 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     const std::wstring folder = DirectoryOf(injectorPath);
     const std::wstring dllPath = folder + kProbeDll;
     const std::wstring logPath = folder + kProbeLog;
+    const std::wstring configPath = folder + L"chat_probe.ini";
 
     if (!FileExists(dllPath)) {
         ShowError(L"找不到 " + std::wstring(kProbeDll) +
                   L"。\n请把 injector 和 DLL 放在同一目录。");
         return 1;
+    }
+
+#ifdef CHATPROBE_ECHO
+    if (!FileExists(folder+L"echo_panel.exe")) {
+        ShowError(L"请先完整解压，缺少 echo_panel.exe。");return 1;
+    }
+#endif
+    if (!FileExists(configPath)) {
+        const int pick = MessageBoxW(nullptr,
+#ifdef CHATPROBE_ECHO
+            L"0.8 本机回显测试    ·    仅在自己创建的私人房使用\n\n"
+            L"【是】全局困难 102    【否】指定残酷 113\n"
+            L"【取消】不启动\n\n"
+            L"进房后自动发一条含本机标识的配置。若原生读取未成功，再发一次数字码。"
+            L"此时面板会短暂使用 Windows OCR 读取前台游戏右侧聊天区域。"
+            L"不保存截图或普通聊天。请保持输入框为空，不要开局或进入公开房。",
+#else
+            L"0.6 双人收发测试   ·   仅在双方同意的私人准备房使用\n\n"
+            L"【是】本机 A    全局困难 102\n"
+            L"【否】对方 B    指定残酷 113\n"
+            L"【取消】不启动\n\n"
+            L"两端各选一个。进房后测试码会出现在房间聊天中，包含测试代号、"
+            L"本机生成的标识和配置。请勿进入公开房间。\n"
+            L"本次选择会保存到同目录 chat_probe.ini，之后可编辑。",
+#endif
+            kTitle, MB_YESNOCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND);
+        if (pick != IDYES && pick != IDNO) return 0;
+        const std::string initial = pick == IDYES ?
+            "config=102\r\nnickname=TestA\r\n" :
+            "config=113\r\nnickname=TestB\r\n";
+        HANDLE ini = CreateFileW(configPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (ini == INVALID_HANDLE_VALUE) {
+            ShowError(L"无法创建 chat_probe.ini。请完整解压到可写目录再运行。");
+            return 1;
+        }
+        DWORD n = 0;
+        const BOOL saved = WriteFile(ini, initial.data(), (DWORD)initial.size(), &n, nullptr);
+        CloseHandle(ini);
+        if (!saved || n != initial.size()) {
+            ShowError(L"初始配置保存失败，请检查 chat_probe.ini 后重试。");
+            return 1;
+        }
     }
 
     std::vector<DWORD> pids = FindGameProcesses();
@@ -266,10 +317,15 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     }
 
     const DWORD pid = pids.front();
-    if (IsModuleLoaded(pid, kProbeDll)) {
-        ShowError(L"chat_probe.dll 已经加载到这个游戏进程。\n"
-                  L"请完全退出游戏并重新启动，再运行本工具。");
-        return 1;
+    std::wstring loaded;
+    if (IsModuleLoaded(pid, kProbeDll, &loaded)) {
+        if (_wcsicmp(loaded.c_str(),dllPath.c_str())!=0) {
+            ShowError(L"游戏中已加载其他目录的测试端。请完全退出游戏再用本版测试。");
+            return 1;
+        }
+        // Resume only from future heartbeat records of this PID. Never
+        // interpret an older test's final state as the current room.
+        return monitor::run(pid,logPath,FileSizeOf(logPath));
     }
 
     const unsigned long long previousLogSize = FileSizeOf(logPath);
@@ -279,38 +335,5 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         return 1;
     }
 
-    // The DLL opens its log before waiting for F8. Make sure it really
-    // started, otherwise show a warning even though LoadLibrary succeeded.
-    bool logGrew = false;
-    for (int i = 0; i < 50; ++i) {
-        if (FileSizeOf(logPath) > previousLogSize) {
-            logGrew = true;
-            break;
-        }
-        Sleep(100);
-    }
-
-    wchar_t msg[1600];
-    if (logGrew) {
-        swprintf(
-            msg, sizeof(msg) / sizeof(msg[0]),
-            L"测试端已注入游戏（PID %lu）。\n\n"
-            L"不需要在准备房间里注入；现在可以继续启动游戏。\n"
-            L"双方进入同一个私人准备房间后，各按一次 F8 触发测试。\n"
-            L"按一次 F8 会发送 5 个测试码（约每 2 秒一个），并扫描对端测试码 20 秒。\n"
-            L"不用等 3 分钟；等 20 秒扫描结束后，需要重试可以再按一次 F8。\n"
-            L"请两边尽量在几秒内各按一次，然后查看聊天栏和日志。\n\n"
-            L"日志：%ls\n\n"
-            L"结束后请把两台电脑的 chat_probe.log 一起发回。",
-            (unsigned long)pid, logPath.c_str());
-    } else {
-        swprintf(
-            msg, sizeof(msg) / sizeof(msg[0]),
-            L"测试端已注入游戏（PID %lu），但没有检测到新的测试日志。\n"
-            L"可能未启动或游戏版本不受支持。请把游戏现象和现有日志发回。\n\n"
-            L"预期日志：%ls",
-            (unsigned long)pid, logPath.c_str());
-    }
-    ShowInfo(msg);
-    return 0;
+    return monitor::run(pid,logPath,previousLogSize);
 }
