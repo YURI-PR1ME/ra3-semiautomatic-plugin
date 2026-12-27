@@ -96,6 +96,11 @@ static int SeDebugAttr() {
 
 // ------------------------------------------------------------ control block
 #include "control.h"
+#ifdef RA3_ONLINE_TIMING
+#include "online_timing.h"
+static HWND g_timingChoice=nullptr;
+static HWND g_advance=nullptr;
+#endif
 #include "launcher_state.h"
 #include "embedded_dlls.h"
 #include "version.h"
@@ -636,6 +641,10 @@ static void RefreshUi() {
             case SETUP_CHECK_TEAMS: result=L"副官已创建，正在检查队伍"; break;
             case SETUP_TEAMS_MISSING: result=L"队伍未就绪，请保留日志"; break;
             case SETUP_PRESET_SKIPPED: result=L"需要参战真人槽位 2 和 3，本局跳过"; break;
+#ifdef RA3_ONLINE_TIMING
+            case SETUP_TIMING_WAIT: result=L"等待本局目标帧"; break;
+            case SETUP_TIMING_SKIPPED: result=L"时机测试无效，请保留日志"; break;
+#endif
 #endif
             case SETUP_SYNC: result = L"正在同步各玩家设置"; break;
             case SETUP_SYNC_FAILED: result = L"设置未对齐，已跳过本局创建"; break;
@@ -692,7 +701,16 @@ static void RefreshUi() {
                 g_last.state==SETUP_CHECK_TEAMS)
                 n += swprintf(buf+n,640-n,L"\r\n本机槽位 %d    %ls · %ls",
                     g_last.curMode==MODE_SELECTED ? 3 : 2,ModeName(g_last.curMode),DifficultyName(g_last.curDifficulty));
+#ifdef RA3_ONLINE_TIMING
+            {
+                wchar_t current[32]{},next[32]{};
+                timing::describe(g_last.timingCurrent,current);
+                timing::describe(timing::target(g_last.timingPlan),next);
+                n += swprintf(buf+n,640-n,L"\r\n本局目标 %ls     下局 %ls     进房前双方核对",current,next);
+            }
+#else
             n += swprintf(buf+n,640-n,L"\r\n双人预设已锁定，双方使用同一个程序。");
+#endif
 #elif defined(RA3_ONLINE_BETA)
             const auto next=NextSettings(g_last);
             n += swprintf(buf+n,640-n,L"\r\n下局    %ls    %ls    %ls    本槽码 %03u",
@@ -770,6 +788,16 @@ static void RefreshUi() {
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
+#ifdef RA3_ONLINE_TIMING
+    EnableWindow(g_timingChoice,ready);
+    EnableWindow(g_advance,ready);
+    if (!SendMessageW(g_timingChoice,CB_GETDROPPEDSTATE,0,0)) {
+        const LONG plan=ready ? g_last.timingPlan : timing::advance;
+        if (SendMessageW(g_timingChoice,CB_GETCURSEL,0,0)!=timing::target(plan))
+            SendMessageW(g_timingChoice,CB_SETCURSEL,timing::target(plan),0);
+        SendMessageW(g_advance,BM_SETCHECK,(plan&timing::advance)?BST_CHECKED:BST_UNCHECKED,0);
+    }
+#endif
 #ifdef RA3_ONLINE_PRESET
     EnableWindow(g_btnPanel,ready);
     EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !g_last.queue && g_last.cmd==CMD_NONE);
@@ -844,6 +872,21 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND:
             switch (LOWORD(wp)) {
                 case 1: InjectDll(false); RefreshUi(); return 0;
+#ifdef RA3_ONLINE_TIMING
+                case 21:
+                case 22: {
+                    if ((LOWORD(wp)==21 && HIWORD(wp)!=CBN_SELCHANGE) ||
+                        (LOWORD(wp)==22 && HIWORD(wp)!=BN_CLICKED)) return 0;
+                    const LONG index=LONG(SendMessageW(g_timingChoice,CB_GETCURSEL,0,0));
+                    const LONG plan=index | (SendMessageW(g_advance,BM_GETCHECK,0,0)==BST_CHECKED ?
+                                             timing::advance : 0);
+                    if (!WriteCtrl(g_pid,timing::choose,plan))
+                        MessageBoxW(hwnd,L"下局时机未保存，请检查连接。",L"创建时机测试",MB_ICONWARNING);
+                    else LogLine("timing: next=%ld auto=%d",index,int((plan&timing::advance)!=0));
+                    RefreshUi();
+                    return 0;
+                }
+#endif
 #ifndef RA3_ONLINE_PRESET
                 case 2: ChooseNext(true); RefreshUi(); return 0;
                 case 3: ChooseNext(false); RefreshUi(); return 0;
@@ -936,10 +979,28 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,146,128,146,34,hwnd,(HMENU)4,inst,nullptr);
     g_btnPause = CreateWindowExW(0,L"BUTTON",L"暂停本槽 AI",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,302,128,148,34,hwnd,(HMENU)6,inst,nullptr);
+#ifdef RA3_ONLINE_TIMING
+    CreateWindowExW(0,L"STATIC",L"下局创建",WS_CHILD|WS_VISIBLE|SS_LEFT,
+        16,183,82,24,hwnd,(HMENU)104,inst,nullptr);
+    g_timingChoice=CreateWindowExW(0,L"COMBOBOX",L"",
+        WS_CHILD|WS_VISIBLE|CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,
+        100,178,150,290,hwnd,(HMENU)21,inst,nullptr);
+    for (LONG i=0;i<=timing::last;++i) {
+        wchar_t label[32]{};
+        timing::describe(i,label);
+        SendMessageW(g_timingChoice,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
+    }
+    g_advance=CreateWindowExW(0,L"BUTTON",L"逐局自动推进一档",
+        WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_AUTOCHECKBOX,
+        268,178,198,26,hwnd,(HMENU)22,inst,nullptr);
+    CreateWindowExW(0,L"STATIC",L"槽 2  全局困难 102          槽 3  指定残酷 113",
+        WS_CHILD|WS_VISIBLE|SS_LEFT,16,218,455,26,hwnd,(HMENU)103,inst,nullptr);
+#else
     CreateWindowExW(0,L"STATIC",L"预设 1      游戏槽位 2         全局托管  ·  困难        102",
         WS_CHILD | WS_VISIBLE | SS_LEFT,16,181,455,26,hwnd,(HMENU)102,inst,nullptr);
     CreateWindowExW(0,L"STATIC",L"预设 2      游戏槽位 3         指定托管  ·  残酷        113",
         WS_CHILD | WS_VISIBLE | SS_LEFT,16,215,455,26,hwnd,(HMENU)103,inst,nullptr);
+#endif
 #else
     g_btnAttach  = CreateWindowExW(0, L"BUTTON",
 #ifdef RA3_ONLINE_RECEIVER
@@ -1019,6 +1080,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     L"面板显示已接受的其他玩家配置；此列表仅用于测试。\r\n"
                     L"本构建不创建 AI、不接管单位。离开后重新进入会重新发送。\r\n"
                     L"保留启动器旁的 online_receiver.log 和双方游戏日志。",
+#elif defined(RA3_ONLINE_TIMING)
+                    L"仅限两台都加载本版的私人双人房。\r\n"
+                    L"每次进房前，确认双方的下局创建时机相同。\r\n"
+                    L"默认从建队前开始，随后第 1 帧、第 2 帧，最多 60 帧。\r\n"
+                    L"取消自动推进可重复同一档。更改只影响下一局。\r\n"
+                    L"槽 2 用 Z+A 收回兵营，再用 Z+S 交还。\r\n"
+                    L"槽 3 用 Z+S 托管兵营，检查新兵能否接受 AI 调动。\r\n"
+                    L"遇到失步、队伍缺失或控制异常，保留双端日志。",
 #elif defined(RA3_ONLINE_PRESET)
                     L"双方在主菜单加载同一份预设版，进入双人测试房。\r\n"
                     L"开局按游戏槽位自动分配，面板显示你的实际槽位。\r\n"

@@ -13,6 +13,9 @@
 #include "online_sync.h"
 #ifdef RA3_ONLINE_PRESET
 #include "online_preset.h"
+#ifdef RA3_ONLINE_TIMING
+#include "online_timing.h"
+#endif
 #endif
 #endif
 #include <windows.h>
@@ -77,11 +80,14 @@ static bool wordGame(U addr, T* out) {
     return readGame(addr, out, sizeof(T));
 }
 
+static bool readGameFrame(U& frame) {
+    U logic = 0;
+    return wordGame(ra3build::gameLogic, &logic) && sel::valid(logic) &&
+           wordGame(logic + 0x50, &frame);
+}
 static U gameFrame() {
-    U logic = 0, frame = 0;
-    if (!wordGame(ra3build::gameLogic, &logic) || !sel::valid(logic) ||
-        !wordGame(logic + 0x50, &frame)) return 0;
-    return frame;
+    U frame=0;
+    return readGameFrame(frame) ? frame : 0;
 }
 
 static U localPlayerObject() {
@@ -121,6 +127,14 @@ static_assert(kMaxSlots==Exchange::limit);
 static Exchange g_sync{};
 static U g_players[kMaxSlots]{};
 static void tickExchange(U frame);
+#elif defined(RA3_ONLINE_TIMING)
+static U g_players[kMaxSlots]{};
+static timing::Schedule g_timing{};
+static bool g_firstTick=false;
+static timing::Observation g_initial[kMaxSlots]{};
+static timing::Names g_referenceNames{};
+static bool rosterCurrent();
+static void createPlayers(const U* targets);
 #endif
 static std::atomic<U> g_uiCode[kMaxSlots]{};
 static U g_pauseRequestedAt=0;
@@ -258,6 +272,12 @@ static void resetMatchState() {
 #ifndef RA3_ONLINE_PRESET
     g_sync={};
     for (auto &player:g_players) player=0;
+#elif defined(RA3_ONLINE_TIMING)
+    g_timing={};
+    g_firstTick=false;
+    for (auto &player:g_players) player=0;
+    for (auto &p:g_initial) p={};
+    if (g_ctrl) InterlockedExchange(&g_ctrl->timingCurrent,-1);
 #endif
     for (auto &code:g_uiCode) code.store(0);
     g_pauseRequestedAt=0;
@@ -372,6 +392,10 @@ static void drawPanel(HDC dc) {
                  g_corona?L"日冕":ra3build::label,ModeName(mode),DifficultyName(difficulty));
     panelText(dc,12,8,line,RGB(136,206,255));
     const wchar_t* phase=
+#ifdef RA3_ONLINE_TIMING
+        state==SETUP_TIMING_WAIT ? L"等待目标帧" :
+        state==SETUP_TIMING_SKIPPED ? L"时机测试无效，请查看日志" :
+#endif
 #ifdef RA3_ONLINE_PRESET
         state==SETUP_PRESET_SKIPPED ? L"需要参战真人槽位 2 和 3，本局跳过" :
         state==SETUP_CHECK_TEAMS ? L"正在检查队伍" :
@@ -425,7 +449,14 @@ static void drawPanel(HDC dc) {
         L"只托管名单内的单位和生产建筑。建筑生产的新单位自动交给副官。":
         L"默认由副官控制。手控生产建筑产出的单位会自动交给玩家。",RGB(163,182,204));
 #ifdef RA3_ONLINE_PRESET
+#ifdef RA3_ONLINE_TIMING
+    wchar_t activeTime[32]{},nextTime[32]{};
+    timing::describe(g_ctrl ? g_ctrl->timingCurrent : -1,activeTime);
+    timing::describe(g_ctrl ? timing::target(g_ctrl->timingPlan) : -1,nextTime);
+    swprintf(line,512,L"创建时机    本局 %ls      下局 %ls      槽 2=102    槽 3=113",activeTime,nextTime);
+#else
     swprintf(line,512,L"预设 1    槽 2 全局困难 102        预设 2    槽 3 指定残酷 113");
+#endif
 #else
     swprintf(line,512,L"下局 %ls · %ls · %ls    本槽码 %03u    开局自动同步",
         next.enabled?L"启用":L"停用",ModeName(next.mode),DifficultyName(next.difficulty),next.code());
@@ -719,19 +750,43 @@ static void pruneBornToControlList(Slot& s) {
 
 #ifdef RA3_ONLINE_PRESET
 static void publishControlState(LONG state);
+#ifdef RA3_ONLINE_TIMING
+static void logTimingPlayer(const char* stage,U frame,U index,U player) {
+    const auto o=timing::observe(readGame,player);
+    auto& first=g_initial[index];
+    if (!std::strcmp(stage,"pre-team")) first=o;
+    const bool comparable=first.nameRead && first.name && o.nameRead && o.name;
+    const auto match=g_referenceNames.identify(readGame,o.nameRead?o.name:0);
+    Log("online: timing-player seq=%u stage=%s frame=%u slot=%u indexOk=%d nameField=%s sameField=%s automatic=%s nameMatch=%s prefixBytes=%d",
+        g_matchSerial,stage,frame,index,int(o.indexRead && o.index==index),
+        !o.nameRead?"unreadable":o.name?"present":"empty",
+        !comparable?"unknown":first.name==o.name?"yes":"no",o.automatic,match.label,match.prefix);
+}
+#endif
 static void checkPresetTeams(U frame) {
     bool ok=true;
     for (U i=2;i<=3;++i) {
         Slot &slot=g_slots[i];
         const auto health=preset::check(readGame,slot.match);
+#ifdef RA3_ONLINE_TIMING
+        if (frame==g_timing.goal+30)
+            logTimingPlayer("check",frame,i,slot.match.player);
+        if (health!=slot.teamStatus || g_timing.sample(frame))
+#else
         if (health!=slot.teamStatus || frame==30 || frame%300==0)
+#endif
             Log("online: team-check seq=%u frame=%u slot=%u status=%s",
                 g_matchSerial,frame,i,preset::reason(health));
         slot.teamStatus=health;
         if (health!=preset::Status::Ready) ok=false;
     }
     // This reports status only. Do not delay the AI filter or change any team.
-    const LONG state=ok ? SETUP_READY : (frame<30 ? SETUP_CHECK_TEAMS : SETUP_TEAMS_MISSING);
+#ifdef RA3_ONLINE_TIMING
+    const U deadline=g_timing.goal+30;
+#else
+    const U deadline=30;
+#endif
+    const LONG state=ok ? SETUP_READY : (frame<deadline ? SETUP_CHECK_TEAMS : SETUP_TEAMS_MISSING);
     if (g_ctrl && g_ctrl->state!=state) publishControlState(state);
 }
 #endif
@@ -1158,6 +1213,30 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
     if (g_inTeamHook || !g_ctrl) return;
 #ifdef RA3_ONLINE_BETA
     if (GetCurrentThreadId()!=g_gameThread) return;
+#ifdef RA3_ONLINE_TIMING
+    if (g_firstTick || g_timing.pending) {
+        U now=0;
+        if (!readGameFrame(now)) return;
+        if (g_firstTick) {
+            g_firstTick=false;
+            Log("online: timing-first-tick seq=%u frame=%u",g_matchSerial,now);
+        }
+        if (g_timing.pending) {
+            const auto step=g_timing.tick(now);
+            if (step==timing::Step::None) return;
+            if (step==timing::Step::Missed || !rosterCurrent()) {
+                Log("online: timing-skip seq=%u target=%u frame=%u reason=%s",
+                    g_matchSerial,g_timing.goal,now,
+                    step==timing::Step::Missed?"missed-frame":"roster-changed");
+                publishControlState(SETUP_TIMING_SKIPPED);
+                return;
+            }
+            createPlayers(g_players);
+            // Continue into the usual per-frame work, including the first
+            // team check. The schedule has already disarmed itself.
+        }
+    }
+#endif
 #ifndef RA3_ONLINE_PRESET
     if (g_sync.waiting) {
         const U now=gameFrame();
@@ -1174,7 +1253,11 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
     if (!frame || frame == g_lastTickFrame) return;
     g_lastTickFrame = frame;
 #ifdef RA3_ONLINE_PRESET
+#ifdef RA3_ONLINE_TIMING
+    if (g_timing.sample(frame) || frame%30==0 || g_ctrl->state==SETUP_CHECK_TEAMS)
+#else
     if (frame<=30 || frame%30==0 || g_ctrl->state==SETUP_CHECK_TEAMS)
+#endif
         checkPresetTeams(frame);
 #endif
     if (frame >= g_fogNextFrame) {
@@ -1851,8 +1934,7 @@ static void StartMatch() {
     }
     g_gameThread=GetCurrentThreadId();
 #ifdef RA3_ONLINE_PRESET
-    // Still in the original pre-TeamSetup callback. Do not wait for a tick,
-    // read a launcher preference or run an exchange for this fixed table.
+    // The fixed table is always committed before TeamSetup.
     for (U i=2;i<=3;++i) {
         const auto p=preset::settings(i);
         g_uiCode[i].store(p.code());
@@ -1860,6 +1942,27 @@ static void StartMatch() {
             g_matchSerial,i,p.code());
     }
     Log("online: preset-commit seq=%u stage=pre-team slots=[2,3]",g_matchSerial);
+#ifdef RA3_ONLINE_TIMING
+    const LONG plan=timing::latch(*g_ctrl);
+    if (plan<0) {
+        Log("online: timing-skip seq=%u reason=bad-plan",g_matchSerial);
+        publishControlState(SETUP_TIMING_SKIPPED);
+        return;
+    }
+    const U goal=U(timing::target(plan));
+    U observed=0;
+    const bool readable=readGameFrame(observed);
+    Log("online: timing-plan seq=%u stage=%s target=%u preFrame=%u frameValid=%d auto=%d next=%ld",
+        g_matchSerial,goal?"tick":"pre-team",goal,observed,int(readable),
+        int((plan & timing::advance)!=0),timing::target(timing::following(plan)));
+    g_firstTick=true;
+    for (U i=2;i<=3;++i) logTimingPlayer("pre-team",observed,i,targets[i]);
+    if (g_timing.arm(goal)!=timing::Step::Create) {
+        for (U i=2;i<kMaxSlots;++i) g_players[i]=targets[i];
+        publishControlState(SETUP_TIMING_WAIT);
+        return;
+    }
+#endif
     createPlayers(targets);
 #elif defined(RA3_ONLINE_BETA)
     U mask=0;
@@ -1879,7 +1982,7 @@ static void StartMatch() {
 #endif
 }
 
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_BETA) && (!defined(RA3_ONLINE_PRESET) || defined(RA3_ONLINE_TIMING))
 static bool rosterCurrent() {
     U map=0;
     if (localPlayerObject()!=g_localPlayer || !aiManagerLookupReady(map)) return false;
@@ -1895,6 +1998,7 @@ static bool rosterCurrent() {
     return true;
 }
 
+#ifndef RA3_ONLINE_TIMING
 static void tickExchange(U frame) {
     const auto state=g_sync.tick(frame);
     if (state==Exchange::Decision::Waiting) {
@@ -1921,6 +2025,7 @@ static void tickExchange(U frame) {
     createPlayers(g_players);
 }
 #endif
+#endif
 
 static void createPlayers(const U* targets) {
     publishControlState(SETUP_STARTED);
@@ -1934,8 +2039,17 @@ static void createPlayers(const U* targets) {
 #ifdef RA3_ONLINE_BETA
 #ifdef RA3_ONLINE_PRESET
         const auto cfg=preset::settings(index);
+#ifdef RA3_ONLINE_TIMING
+        U observed=0;
+        const bool readable=readGameFrame(observed);
+        if (g_timing.goal) logTimingPlayer("tick",observed,index,p);
+        Log("online: create-start seq=%u stage=%s slot=%u code=%03u target=%u frame=%u frameValid=%d",
+            g_matchSerial,g_timing.goal?"tick":"pre-team",index,cfg.code(),
+            g_timing.goal,observed,int(readable));
+#else
         Log("online: create-start seq=%u stage=pre-team slot=%u code=%03u",
             g_matchSerial,index,cfg.code());
+#endif
 #else
         const auto &cfg=g_sync.table[index];
         if (!cfg.enabled) continue;
@@ -2112,6 +2226,20 @@ static void openLog(HMODULE self) {
     wchar_t path[MAX_PATH]{};
     wchar_t dir[MAX_PATH]{};
     if (ReadRuntimeDirectory(dir, MAX_PATH)) {
+#ifdef RA3_ONLINE_TIMING
+        if (std::wcslen(dir)+sizeof("timing-names.txt")<=MAX_PATH) {
+            wchar_t namesPath[MAX_PATH]{};
+            swprintf(namesPath,MAX_PATH,L"%lstiming-names.txt",dir);
+            HANDLE file=CreateFileW(namesPath,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            if (file!=INVALID_HANDLE_VALUE) {
+                char data[72]{};
+                DWORD bytes=0;
+                if (ReadFile(file,data,sizeof(data),&bytes,nullptr) && bytes<sizeof(data))
+                    g_referenceNames.parse(data,bytes);
+                CloseHandle(file);
+            }
+        }
+#endif
         swprintf(path, MAX_PATH, L"%lsadjutant.log", dir);
     } else {
         wchar_t module[MAX_PATH]{};
@@ -2162,6 +2290,10 @@ static void openCtrlBlock() {
     g_ctrl->nextMode = MODE_FULL;
     g_ctrl->nextEnabled = 1;
     g_ctrl->nextDifficulty = kDifficulty;
+#ifdef RA3_ONLINE_TIMING
+    g_ctrl->timingPlan=timing::advance;
+    g_ctrl->timingCurrent=-1;
+#endif
     g_ctrl->process = LONG(GetCurrentProcessId());
     g_ctrl->version = STATUS_VERSION;
     InterlockedExchange(&g_ctrl->magic, CTRL_MAGIC);

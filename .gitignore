@@ -1,0 +1,5 @@
+# Local nickname references and isolated timing-test artifacts
+timing-names.txt
+/build/ai-timing/
+/build/steam/online_timing_test.exe
+/build/retail/online_timing_test.exe

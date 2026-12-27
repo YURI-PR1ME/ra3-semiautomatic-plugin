@@ -22,7 +22,7 @@ function Read-BetaRound([string]$FileName,[int]$FromEnd) {
                 $version=$Matches[1]
                 $build=$Matches[2]
             } elseif ($line -match '^online: match-begin ') {
-                if ($version -notin '2.8.0-online-beta1','2.8.0-online-beta2','2.8.0-online-beta3-preset' -or
+                if ($version -notin '2.8.0-online-beta1','2.8.0-online-beta2','2.8.0-online-beta3-preset','2.9.0-ai-timing-0.1' -or
                     $line -notmatch '^online: match-begin seq=(\d+) env=(\S+) enabled=([01]) mode=(full|selected) difficulty=([0-3]) code=(\d{3})$') {
                     $round=$null
                 } else {
@@ -31,6 +31,7 @@ function Read-BetaRound([string]$FileName,[int]$FromEnd) {
                         Mode=$Matches[4]; Difficulty=[int]$Matches[5]; Code=$Matches[6]
                         Version=$version; Table=[ordered]@{}; Humans=''; View=-1
                         Committed=$false; ConfigMask=0; TeamOk=@{}; Started=@()
+                        Target=-1; Health30=@{}; Stage=''; PreFrame='unknown'
                         Build=$build; Local=-1; Slots=''; State=-1
                         Data=[Collections.Generic.List[string]]::new()
                         Sent=[Collections.Generic.List[string]]::new()
@@ -52,7 +53,20 @@ function Read-BetaRound([string]$FileName,[int]$FromEnd) {
                     if (!$round.Error) { $round.Error=$line }
                 }
                 if ($k -eq 'setup' -and $line -match ' outcome=(\d+)') { $round.State=[int]$Matches[1] }
-                $preset=$round.Version -eq '2.8.0-online-beta3-preset'
+                $timing=$round.Version -eq '2.9.0-ai-timing-0.1'
+                $preset=$timing -or $round.Version -eq '2.8.0-online-beta3-preset'
+                if ($timing -and $k -eq 'timing-skip') { $round.Error=$line; continue }
+                if ($timing -and $k -eq 'timing-plan') {
+                    if (!$round.Committed -or $round.Target -ge 0 -or
+                        $line -notmatch ' stage=(pre-team|tick) target=(\d+) preFrame=(\d+) frameValid=([01]) ') {
+                        $round.Error='Invalid timing plan'; continue
+                    }
+                    $round.Stage=$Matches[1]; $round.Target=[int]$Matches[2]
+                    if ($Matches[4] -eq '1') { $round.PreFrame=$Matches[3] }
+                    if ($round.Target -gt 60 -or (($round.Stage -eq 'pre-team') -ne ($round.Target -eq 0))) {
+                        $round.Error='Invalid timing stage'
+                    }
+                }
                 $usesTable=$preset -or $round.Version -eq '2.8.0-online-beta2'
                 if ($preset) {
                     if ($k -in @('preset-skip','config-wait','config-send','config-recv','config-commit')) {
@@ -64,7 +78,9 @@ function Read-BetaRound([string]$FileName,[int]$FromEnd) {
                         }
                         $slot=$Matches[2]
                         $round.TeamOk[$slot]=$Matches[3] -eq 'ok'
-                        if (!$round.TeamOk[$slot] -and [int]$Matches[1] -ge 30) {
+                        $deadline=if ($timing) {30+$round.Target} else {30}
+                        if ($timing -and [int]$Matches[1] -eq $deadline) { $round.Health30[$slot]=$round.TeamOk[$slot] }
+                        if (!$round.TeamOk[$slot] -and [int]$Matches[1] -ge $deadline) {
                             $round.Error=$line; continue
                         }
                     }
@@ -96,7 +112,15 @@ function Read-BetaRound([string]$FileName,[int]$FromEnd) {
                         $round.ConfigMask=$round.ConfigMask -bor (1 -shl [int]$slot)
                     }
                     if ($k -eq 'create-start') {
-                        if (!$round.Committed -or $line -notmatch (' '+$stage+' slot=(\d+) code=(1[01][0-3])$') -or
+                        if ($timing) {
+                            if (!$round.Committed -or $round.Target -lt 0 -or
+                                $line -notmatch ' stage=(pre-team|tick) slot=([23]) code=(102|113) target=(\d+) frame=(\d+) frameValid=([01])$' -or
+                                $Matches[1] -ne $round.Stage -or $round.Table[$Matches[2]] -ne $Matches[3] -or
+                                [int]$Matches[4] -ne $round.Target -or ($round.Target -gt 0 -and
+                                ($Matches[6] -ne '1' -or [int]$Matches[5] -ne $round.Target))) {
+                                $round.Error="Invalid timed creation $line"
+                            } else { $round.Started+=$Matches[2] }
+                        } elseif (!$round.Committed -or $line -notmatch (' '+$stage+' slot=(\d+) code=(1[01][0-3])$') -or
                             $round.Table[$Matches[1]] -ne $Matches[2]) { $round.Error='wrong creation frame or slot settings' }
                         else { $round.Started+=$Matches[1] }
                     }
@@ -156,7 +180,8 @@ foreach ($r in @($a,$b)) {
     $code='{0}{1}{2}' -f $r.Enabled,[int]($r.Mode -eq 'selected'),$r.Difficulty
     if ($r.Code -ne $code) {throw 'Invalid settings code'}
 }
-$usesTable=$a.Version -in '2.8.0-online-beta2','2.8.0-online-beta3-preset'
+$usesTable=$a.Version -in '2.8.0-online-beta2','2.8.0-online-beta3-preset','2.9.0-ai-timing-0.1'
+if ($a.Target -ne $b.Target -or $a.Stage -ne $b.Stage) { throw 'Different timing plans' }
 if ($a.Version -ne $b.Version -or $a.Env -ne $b.Env -or $a.Build -ne $b.Build -or
     (!$usesTable -and $a.Code -ne $b.Code)) {
     throw "SettingsMismatch: $($a.Version)/$($a.Env)/$($a.Build)/$($a.Code) vs $($b.Version)/$($b.Env)/$($b.Build)/$($b.Code)"
@@ -166,7 +191,9 @@ if (!$usesTable -and !$a.Enabled) {
     return [pscustomobject]@{Verdict='DisabledBoth';Code=$a.Code}
 }
 foreach ($r in @($a,$b)) {
-    if ($r.Version -eq '2.8.0-online-beta3-preset') {
+    if ($r.Version -eq '2.9.0-ai-timing-0.1' -and
+        (!$r.Health30['2'] -or !$r.Health30['3'])) { throw 'Missing valid creation +30 team checks' }
+    if ($r.Version -in '2.8.0-online-beta3-preset','2.9.0-ai-timing-0.1') {
         if (!$r.TeamOk['2'] -or !$r.TeamOk['3']) {throw 'Missing valid team checks'}
         if (($r.Started -join ',') -ne '2,3') { throw 'Preset start order' }
     }
@@ -197,6 +224,7 @@ for ($i=0;$i -lt [Math]::Max($a.Data.Count,$b.Data.Count);++$i) {
 [pscustomobject]@{
     Verdict=if (!$a.Slots) {'DisabledBoth'} elseif (!$a.Counts.dispatch) {'NoEvents'} elseif (!$a.Sent.Count -or !$b.Sent.Count) {'OneWayMatched'} else {'BothDirectionsMatched'}
     Version=$a.Version; Slots=$a.Slots; LocalCodes="$($a.Code),$($b.Code)"
+    CreationStage=$a.Stage; TargetFrame=$a.Target; PreTeamFrames="$($a.PreFrame),$($b.PreFrame)"
     SlotCodes=if ($usesTable) {($a.Table.Keys | ForEach-Object {"$_=$($a.Table[$_])"}) -join ','} else {$a.Code}
     Code=$a.Code; Mode=$a.Mode; Difficulty=$a.Difficulty
     LocalSlots="$($a.Local),$($b.Local)"; Sent="$($a.Sent.Count),$($b.Sent.Count)"

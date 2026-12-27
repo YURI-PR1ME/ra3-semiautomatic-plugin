@@ -109,3 +109,44 @@ Test-BetaReport $p ($q+'online: config-send seq=6 frame=1 slot=3') 'Round*unexpe
 Test-BetaReport $p $y 'SettingsMismatch*'
 Test-BetaReport ($p+@($a -match 'online: (inject|dispatch|payload|event|apply)')) ($q+@($b -match 'online: (inject|dispatch|payload|event|apply)' -replace 'seq=4 ','seq=6 ')) 'BothDirectionsMatched'
 Write-Host 'PASS: Beta3 fixed table, both views, pre-team timing, missing or invalid teams, mixed versions and two-way actions'
+
+function New-TimingSample([int]$slot,[int]$serial,[int]$target) {
+    $stage=if ($target) {'tick'} else {'pre-team'}
+    foreach ($row in (New-PresetSample $slot $serial)) {
+        if ($row -match 'online: team-check') {continue}
+        if ($row -match 'online: create-start') {
+            ($row -replace 'stage=pre-team',"stage=$stage")+" target=$target frame=$target frameValid=1"
+        } else {
+            $row -replace '2.8.0-online-beta3-preset','2.9.0-ai-timing-0.1'
+        }
+        if ($row -match 'online: preset-commit') {
+            "online: timing-plan seq=$serial stage=$stage target=$target preFrame=0 frameValid=1 auto=0 next=$target"
+            "online: timing-player seq=$serial stage=pre-team frame=0 slot=2 indexOk=1 nameField=present sameField=yes automatic=absent nameMatch=A prefixBytes=4"
+            "online: timing-player seq=$serial stage=pre-team frame=0 slot=3 indexOk=1 nameField=present sameField=yes automatic=absent nameMatch=B prefixBytes=4"
+            "online: timing-first-tick seq=$serial frame=1"
+        }
+    }
+    foreach ($f in ([Math]::Max(1,$target)),($target+30)) {
+        foreach ($s in 2,3) { "online: team-check seq=$serial frame=$f slot=$s status=ok" }
+    }
+}
+$base2=@(New-TimingSample 2 1 0)
+$base3=@(New-TimingSample 3 6 0)
+Test-BetaReport $base2 $base3 'NoEvents'
+foreach ($f in 1,2,6,30,60) {
+    $t2=@(New-TimingSample 2 2 $f)
+    $t3=@(New-TimingSample 3 7 $f)
+    Test-BetaReport $t2 $t3 'NoEvents'
+}
+Test-BetaReport $base2 $t3 'Different timing plans'
+Test-BetaReport $t2 ($t3 -replace 'frame=60 frameValid','frame=61 frameValid') 'Round*Invalid timed creation*'
+Test-BetaReport $t2 ($t3 -replace 'frame=90 slot=2 status=ok','frame=90 slot=2 status=missing-manual') 'Round*missing-manual*'
+Test-BetaReport $t2 ($t3 -notmatch 'frame=90') 'Missing valid creation +30*'
+Test-BetaReport $t2 ($t3+'online: timing-skip seq=7 target=60 frame=61 reason=missed-frame') 'Round*missed-frame*'
+Test-BetaReport ($base2+$t2) ($base3+$t3) 'NoEvents'
+$reports=@(& (Join-Path $root 'Compare-Timing.ps1') $left $right)
+if ($reports.Count -ne 2 -or $reports[0].Targets -ne 'pre-team/pre-team' -or
+    $reports[1].Targets -ne 'F60/F60' -or $reports[1].TeamsB -ne '2=60 3=60' -or
+    $reports[1].PreNamesA -ne '2=A/4 3=B/4' -or
+    $reports[1].Comparison -ne 'NoEvents') { throw 'Timing round/report order' }
+Write-Host 'PASS: timing plans, actual start, late and missing checks, paired report and repeats'

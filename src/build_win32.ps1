@@ -6,12 +6,14 @@
 # output; this leaves dist\ untouched. -OnlineBeta builds the online beta2
 # launcher into build\online-beta2 with independent settings and reports.
 # -OnlinePreset builds the early two-slot experiment into build\online-beta3-preset.
+# -OnlineTiming uses the preset pair and selects a creation phase for each game.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "",
       [switch]$OnlineAlpha, [switch]$OnlineBeta, [switch]$OnlinePreset,
-      [switch]$OnlineReceiver)
-$onlineModes = @($OnlineAlpha, $OnlineBeta, $OnlinePreset, $OnlineReceiver) |
+      [switch]$OnlineReceiver, [switch]$OnlineTiming)
+$onlineModes = @($OnlineAlpha, $OnlineBeta, $OnlinePreset, $OnlineReceiver, $OnlineTiming) |
     Where-Object { $_ }
 if ($onlineModes.Count -gt 1) { throw "Select one online build" }
+if ($OnlineTiming) { $OnlinePreset=$true }
 if ($OnlinePreset) { $OnlineBeta=$true }
 $isOnline = $OnlineAlpha -or $OnlineBeta -or $OnlineReceiver
 $ErrorActionPreference = "Stop"
@@ -30,6 +32,10 @@ $windres = @(
 $dllSource = if ($isOnline) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
 $out = Join-Path $root $(if ($OnlineReceiver) { "build\online-receiver" } elseif ($OnlinePreset) { "build\online-beta3-preset" } elseif ($OnlineBeta) { "build\online-beta2" } elseif ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
 $buildDefine = @()
+if ($OnlineTiming) {
+    $out = Join-Path $root "build\ai-timing"
+    $buildDefine += "-DRA3_ONLINE_TIMING"
+}
 if ($OnlineReceiver) { $buildDefine += @("-DRA3_ONLINE_BETA", "-DRA3_ONLINE_RECEIVER") }
 if ($OnlineBeta) { $buildDefine += "-DRA3_ONLINE_BETA" }
 if ($OnlinePreset) { $buildDefine += "-DRA3_ONLINE_PRESET" }
@@ -50,6 +56,7 @@ try {
                "panel_routing_test", "online_policy_test", "entry_hook_test")
     if ($OnlineBeta) { $tests += "online_beta_test" }
     if ($OnlinePreset) { $tests += "online_preset_test" }
+    if ($OnlineTiming) { $tests += "online_timing_test" }
     if ($OnlineReceiver) { $tests += "online_room_protocol_test" }
     $profiles = @(
         @{ Name = "steam";  Define = @(); Game = $GameFile },
@@ -106,6 +113,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     Copy-Item -LiteralPath $exe -Destination $out -Force
     if ($isOnline) {
         $extras = if ($OnlineReceiver) { @("online-receiver.md") } elseif ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
+        if ($OnlineTiming) { $extras = @("ai-timing.md","Compare-OnlineBeta.ps1","Compare-Timing.ps1") }
         foreach ($extra in $extras) {
             $extraPath = Join-Path $root $extra
             if ($OnlineBeta -and !(Test-Path -LiteralPath $extraPath)) { throw "Missing $extra" }
@@ -131,6 +139,8 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     }
     if ($OnlineReceiver) {
         Write-Host "Online receiver test single-file 32-bit launcher ready in $out"
+    } elseif ($OnlineTiming) {
+        Write-Host "AI timing test launcher ready in $out"
     } elseif ($OnlinePreset) {
         Write-Host "Online beta3 preset single-file 32-bit launcher ready in $out"
     } elseif ($OnlineBeta) {
@@ -148,7 +158,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
         foreach ($case in @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                             "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",
                             "panel_routing_test", "online_policy_test", "entry_hook_test", "online_beta_test", "online_preset_test",
-                            "online_room_protocol_test")) {
+                            "online_room_protocol_test", "online_timing_test")) {
             $leaves += "${profile}_${case}.exe"
         }
     }

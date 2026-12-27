@@ -15,7 +15,9 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-#if defined(RA3_ONLINE_RECEIVER)
+#if defined(RA3_ONLINE_TIMING)
+    STATUS_VERSION = 46,
+#elif defined(RA3_ONLINE_RECEIVER)
     STATUS_VERSION = 45,
 #elif defined(RA3_ONLINE_PRESET)
     STATUS_VERSION = 44,
@@ -29,7 +31,8 @@ enum : LONG {
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
     SETUP_SYNC, SETUP_SYNC_FAILED,
-    SETUP_PRESET_SKIPPED, SETUP_CHECK_TEAMS, SETUP_TEAMS_MISSING
+    SETUP_PRESET_SKIPPED, SETUP_CHECK_TEAMS, SETUP_TEAMS_MISSING,
+    SETUP_TIMING_WAIT, SETUP_TIMING_SKIPPED
 };
 
 // Runtime environment detected by the DLL from the game's command line.
@@ -63,8 +66,15 @@ struct CtrlBlock {
     volatile LONG curDifficulty;            // +0x2C difficulty used by the last setup
     volatile LONG version, process, installed, aiPaused;  // +0x30 .. +0x3C
     volatile LONG nextMode, curMode, env, build;         // +0x40 .. +0x4C
+#ifdef RA3_ONLINE_TIMING
+    volatile LONG timingPlan, timingCurrent;
+#endif
 };
+#ifdef RA3_ONLINE_TIMING
+static_assert(sizeof(CtrlBlock) == 88, "incompatible timing controller layout");
+#else
 static_assert(sizeof(CtrlBlock) == 80, "incompatible controller layout");
+#endif
 
 #ifdef RA3_ONLINE_BETA
 // Each launcher advertises its own player's three-digit code.
