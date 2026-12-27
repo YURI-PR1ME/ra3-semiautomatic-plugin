@@ -15,13 +15,19 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-#if defined(RA3_ONLINE_ALPHA)
+#if defined(RA3_ONLINE_PRESET)
+    STATUS_VERSION = 44,
+#elif defined(RA3_ONLINE_BETA)
+    STATUS_VERSION = 43,
+#elif defined(RA3_ONLINE_ALPHA)
     STATUS_VERSION = 41,
 #else
     STATUS_VERSION = 32,
 #endif
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
-    SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED
+    SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
+    SETUP_SYNC, SETUP_SYNC_FAILED,
+    SETUP_PRESET_SKIPPED, SETUP_CHECK_TEAMS, SETUP_TEAMS_MISSING
 };
 
 // Runtime environment detected by the DLL from the game's command line.
@@ -58,6 +64,22 @@ struct CtrlBlock {
 };
 static_assert(sizeof(CtrlBlock) == 80, "incompatible controller layout");
 
+#ifdef RA3_ONLINE_BETA
+// Each launcher advertises its own player's three-digit code.
+// Local preferences are sampled once, before the first CreateAI call.
+struct OnlineSettings {
+    LONG enabled, mode, difficulty;
+    bool valid() const {
+        return (enabled==0 || enabled==1) && (mode==MODE_FULL || mode==MODE_SELECTED) &&
+               difficulty>=DIFF_EASY && difficulty<=DIFF_BRUTAL;
+    }
+    unsigned code() const { return unsigned(100*enabled + 10*mode + difficulty); }
+};
+static inline OnlineSettings NextSettings(const CtrlBlock& b) {
+    return {b.nextEnabled,b.nextMode,b.nextDifficulty};
+}
+#endif
+
 static inline bool SetMode(CtrlBlock* block,DWORD pid,LONG mode) {
     if (!block || block->magic!=CTRL_MAGIC || block->version!=STATUS_VERSION ||
         !pid || block->process!=(LONG)pid || block->installed!=1 ||
@@ -85,8 +107,17 @@ static inline bool SetDifficulty(CtrlBlock* block, DWORD pid, LONG difficulty) {
 static inline bool SetCmd(CtrlBlock* block, DWORD pid, LONG cmd) {
     if (!block || block->magic != CTRL_MAGIC || block->version != STATUS_VERSION ||
         !pid || block->process != (LONG)pid || block->installed != 1) return false;
+#ifdef RA3_ONLINE_BETA
+    // Beta uses queue as a local pause-pending indicator, not a game queue.
+    if (cmd==CMD_PAUSE_AI || cmd==CMD_RESUME_AI) {
+        if (block->state!=SETUP_READY || block->queue ||
+            (cmd==CMD_PAUSE_AI)==bool(block->aiPaused)) return false;
+    } else if (cmd!=CMD_TOGGLE_PANEL) return false;
+    return InterlockedCompareExchange(&block->cmd,cmd,CMD_NONE)==CMD_NONE;
+#else
     InterlockedExchange(&block->cmd, cmd);
     return true;
+#endif
 }
 
 // Clients open and close their own handle each time. The owner keeps its

@@ -3,9 +3,15 @@
 # game is running. Pass -GameFile for Steam 1.12 and -RetailGameFile for the
 # retail 1.12 executable to run the read-only game image checks. Pass
 # -OnlineAlpha for the multi-slot online alpha source and build\online-alpha1b
-# output; this leaves dist\ untouched.
+# output; this leaves dist\ untouched. -OnlineBeta builds the online beta2
+# launcher into build\online-beta2 with independent settings and reports.
+# -OnlinePreset builds the early two-slot experiment into build\online-beta3-preset.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "",
-      [switch]$OnlineAlpha)
+      [switch]$OnlineAlpha, [switch]$OnlineBeta, [switch]$OnlinePreset)
+if ($OnlinePreset -and ($OnlineAlpha -or $OnlineBeta)) { throw "Select one online build" }
+if ($OnlinePreset) { $OnlineBeta=$true }
+if ($OnlineAlpha -and $OnlineBeta) { throw "Select one online build" }
+$isOnline = $OnlineAlpha -or $OnlineBeta
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $name = "i686-w64-mingw32-g++.exe"
@@ -19,10 +25,12 @@ $windres = @(
     (Join-Path $CompilerDir "i686-w64-mingw32-windres.exe"),
     (Join-Path $CompilerDir "windres.exe")
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-$dllSource = if ($OnlineAlpha) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
-$out = Join-Path $root $(if ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
-$alphaDefine = @()
-if ($OnlineAlpha) { $alphaDefine += "-DRA3_ONLINE_ALPHA" }
+$dllSource = if ($isOnline) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
+$out = Join-Path $root $(if ($OnlinePreset) { "build\online-beta3-preset" } elseif ($OnlineBeta) { "build\online-beta2" } elseif ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
+$buildDefine = @()
+if ($OnlineBeta) { $buildDefine += "-DRA3_ONLINE_BETA" }
+if ($OnlinePreset) { $buildDefine += "-DRA3_ONLINE_PRESET" }
+if ($OnlineAlpha) { $buildDefine += "-DRA3_ONLINE_ALPHA" }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $tempBase = Join-Path $env:LOCALAPPDATA "Temp\Low"
 if (!(Test-Path -LiteralPath $tempBase)) { $tempBase = $env:TEMP }
@@ -37,6 +45,8 @@ try {
     $tests = @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",
                "panel_routing_test", "online_policy_test", "entry_hook_test")
+    if ($OnlineBeta) { $tests += "online_beta_test" }
+    if ($OnlinePreset) { $tests += "online_preset_test" }
     $profiles = @(
         @{ Name = "steam";  Define = @(); Game = $GameFile },
         @{ Name = "retail"; Define = @("-DRA3_BUILD_RETAIL=1"); Game = $RetailGameFile }
@@ -58,12 +68,13 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "$($profile.Name) $case failed" }
         }
     }
+    if ($OnlineBeta) { & (Join-Path $root "tests\online_beta_report_test.ps1") }
     $dllSteam = Join-Path $work "adjutant.dll"
     $dllRetail = Join-Path $work "adjutant_retail.dll"
     $exe = Join-Path $work "adjutant_launcher.exe"
-    & $gxx @flags @alphaDefine -shared (Join-Path $PSScriptRoot $dllSource) -o $dllSteam -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
+    & $gxx @flags @buildDefine -shared (Join-Path $PSScriptRoot $dllSource) -o $dllSteam -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Steam DLL build failed" }
-    & $gxx @flags @alphaDefine -DRA3_BUILD_RETAIL=1 -shared (Join-Path $PSScriptRoot $dllSource) -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
+    & $gxx @flags @buildDefine -DRA3_BUILD_RETAIL=1 -shared (Join-Path $PSScriptRoot $dllSource) -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Retail DLL build failed" }
     $resource = Join-Path $work "embedded_payloads.rc"
     $resourceObject = Join-Path $work "embedded_payloads.o"
@@ -77,7 +88,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "embedded_dlls.h") -Destination (Join-Path $work "embedded_dlls.h") -Force
     & $windres --include-dir $work --input $resource --output $resourceObject --target pe-i386
     if ($LASTEXITCODE -ne 0) { throw "Embedded resource compile failed" }
-    & $gxx @flags @alphaDefine -mwindows (Join-Path $PSScriptRoot "adjutant_launcher.cpp") $resourceObject -o $exe -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
+    & $gxx @flags @buildDefine -mwindows (Join-Path $PSScriptRoot "adjutant_launcher.cpp") $resourceObject -o $exe -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 -lshell32 -ladvapi32
     if ($LASTEXITCODE -ne 0) { throw "Launcher build failed" }
     foreach ($f in @($dllSteam, $dllRetail, $exe)) {
         $bytes = [IO.File]::ReadAllBytes($f)
@@ -87,9 +98,11 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
         }
     }
     Copy-Item -LiteralPath $exe -Destination $out -Force
-    if ($OnlineAlpha) {
-        foreach ($extra in @("online-alpha1.md", "Compare-OnlineAlpha.ps1")) {
+    if ($isOnline) {
+        $extras = if ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
+        foreach ($extra in $extras) {
             $extraPath = Join-Path $root $extra
+            if ($OnlineBeta -and !(Test-Path -LiteralPath $extraPath)) { throw "Missing $extra" }
             if (Test-Path -LiteralPath $extraPath) {
                 Copy-Item -LiteralPath $extraPath -Destination $out -Force
             }
@@ -98,19 +111,23 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
         Set-Content -LiteralPath (Join-Path $out "SHA256SUMS.txt") -Encoding ASCII `
             -Value ($hash + " *adjutant_launcher.exe")
     }
-    if (!$OnlineAlpha) {
+    if (!$isOnline) {
         $distDir = Join-Path $root "dist"
         New-Item -ItemType Directory -Path $distDir -Force | Out-Null
         Copy-Item -LiteralPath $exe -Destination $distDir -Force
     }
-    $outputDirs = if ($OnlineAlpha) { @($out) } else { @($out, (Join-Path $root "dist")) }
+    $outputDirs = if ($isOnline) { @($out) } else { @($out, (Join-Path $root "dist")) }
     foreach ($dir in $outputDirs) {
         foreach ($stale in @("adjutant.dll", "adjutant_retail.dll")) {
             $stalePath = Join-Path $dir $stale
             if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
         }
     }
-    if ($OnlineAlpha) {
+    if ($OnlinePreset) {
+        Write-Host "Online beta3 preset single-file 32-bit launcher ready in $out"
+    } elseif ($OnlineBeta) {
+        Write-Host "Online beta2 single-file 32-bit launcher ready in $out"
+    } elseif ($OnlineAlpha) {
         Write-Host "Online alpha-1b single-file 32-bit launcher ready in $out"
     } else {
         Write-Host "Single-file 32-bit launcher ready in $out and $distDir"
@@ -122,7 +139,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     foreach ($profile in @("steam", "retail")) {
         foreach ($case in @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                             "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",
-                            "panel_routing_test", "online_policy_test", "entry_hook_test")) {
+                            "panel_routing_test", "online_policy_test", "entry_hook_test", "online_beta_test", "online_preset_test")) {
             $leaves += "${profile}_${case}.exe"
         }
     }

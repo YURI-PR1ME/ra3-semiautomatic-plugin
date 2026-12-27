@@ -201,8 +201,10 @@ struct Delegated : List {
             else ++i;
         }
     }
-    template<class Read,class Invoke>
-    Result apply(Read read,const Match &m,const Box &s,Action action,Invoke invoke,bool buildings=true) {
+    // Resolve current() and teams() for the supplied match type. Online
+    // matches validate the sender's slot, even on the other client.
+    template<class Read,class Invoke,class MatchT=Match>
+    Result apply(Read read,const MatchT &m,const Box &s,Action action,Invoke invoke,bool buildings=true) {
         Result result{};
         if (action==Action::None || s.invalid || s.count>sel::limit || s.local!=m.player ||
             !current(read,m)) {
@@ -337,8 +339,8 @@ struct Born {
     U producer=0;
     Ref unit{};
 };
-template<class Read>
-Born inheritProduction(Read read,const Match &m,bool limited,
+template<class Read,class MatchT=Match>
+Born inheritProduction(Read read,const MatchT &m,bool limited,
                        U producerObject,U unitObject,
                        Delegated &delegated,Control &control) {
     Born result{};

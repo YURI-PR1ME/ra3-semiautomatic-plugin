@@ -631,6 +631,15 @@ static void RefreshUi() {
     const wchar_t* result = L"等待开局";
     if (ready) {
         switch (g_last.state) {
+#ifdef RA3_ONLINE_BETA
+#ifdef RA3_ONLINE_PRESET
+            case SETUP_CHECK_TEAMS: result=L"副官已创建，正在检查队伍"; break;
+            case SETUP_TEAMS_MISSING: result=L"队伍未就绪，请保留日志"; break;
+            case SETUP_PRESET_SKIPPED: result=L"需要参战真人槽位 2 和 3，本局跳过"; break;
+#endif
+            case SETUP_SYNC: result = L"正在同步各玩家设置"; break;
+            case SETUP_SYNC_FAILED: result = L"设置未对齐，已跳过本局创建"; break;
+#endif
             case SETUP_STARTED: result = L"正在创建副官"; break;
             case SETUP_READY: result = g_last.issue==corona::Production ?
                 L"仅托管指定单位，建筑手控" : L"副官已创建"; break;
@@ -643,7 +652,7 @@ static void RefreshUi() {
     }
     wchar_t buf[640] = {};
     const wchar_t* text = nullptr;
-#ifdef RA3_ONLINE_ALPHA
+#if defined(RA3_ONLINE_ALPHA) || defined(RA3_ONLINE_BETA)
     const wchar_t* waitPrompt = L"等待开局，请开始一局联机对局。";
 #else
     const wchar_t* waitPrompt = L"等待开局，请开始一局单机遭遇战。";
@@ -658,6 +667,22 @@ static void RefreshUi() {
                          g_last.tick ? result :
                          g_last.issue ? corona::message(g_last.issue) :
                          waitPrompt);
+#ifdef RA3_ONLINE_PRESET
+            if (g_last.state==SETUP_READY || g_last.state==SETUP_TEAMS_MISSING ||
+                g_last.state==SETUP_CHECK_TEAMS)
+                n += swprintf(buf+n,640-n,L"\r\n本机槽位 %d    %ls · %ls",
+                    g_last.curMode==MODE_SELECTED ? 3 : 2,ModeName(g_last.curMode),DifficultyName(g_last.curDifficulty));
+            n += swprintf(buf+n,640-n,L"\r\n双人预设已锁定，双方使用同一个程序。");
+#elif defined(RA3_ONLINE_BETA)
+            const auto next=NextSettings(g_last);
+            n += swprintf(buf+n,640-n,L"\r\n下局    %ls    %ls    %ls    本槽码 %03u",
+                         next.enabled?L"启用":L"停用",ModeName(next.mode),DifficultyName(next.difficulty),next.code());
+            if (g_last.state==SETUP_READY)
+                n += swprintf(buf+n,640-n,L"\r\n本局    %ls    %ls    本槽 AI %ls",
+                    ModeName(g_last.curMode),DifficultyName(g_last.curDifficulty),
+                    g_last.queue?L"等待分发":g_last.aiPaused?L"已暂停":L"运行中");
+            n += swprintf(buf+n,640-n,L"\r\n开局自动交换个人设置，面板显示各槽设置码。");
+#else
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
                               g_last.queue ? L"非空" : L"空");
@@ -676,6 +701,7 @@ static void RefreshUi() {
             if (g_last.tick && g_last.state==SETUP_READY)
                 n += swprintf(buf + n, 640 - n, L"\r\nAI 状态 %ls",
                               g_last.aiPaused ? L"已暂停（可恢复）" : L"运行中");
+#endif
             break;
         }
         case Link::NoGame: text = g_multipleGames ?
@@ -724,7 +750,12 @@ static void RefreshUi() {
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
-#ifdef RA3_ONLINE_ALPHA
+#ifdef RA3_ONLINE_PRESET
+    EnableWindow(g_btnPanel,ready);
+    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !g_last.queue && g_last.cmd==CMD_NONE);
+    SetWindowTextW(g_btnPause,g_last.queue ? L"等待游戏分发" :
+                   g_last.aiPaused ? L"恢复本槽 AI" : L"暂停本槽 AI");
+#elif defined(RA3_ONLINE_ALPHA)
     EnableWindow(g_btnAttach, FALSE);
     EnableWindow(g_btnDetach, FALSE);
     EnableWindow(g_btnPanel, ready);
@@ -735,16 +766,25 @@ static void RefreshUi() {
     EnableWindow(g_btnAttach, ready && !g_last.nextEnabled);
     EnableWindow(g_btnDetach, ready && g_last.nextEnabled);
     EnableWindow(g_btnPanel, ready);
+#ifdef RA3_ONLINE_BETA
+    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !g_last.queue && g_last.cmd==CMD_NONE);
+#else
     EnableWindow(g_btnPause, ready && g_last.state==SETUP_READY);
+#endif
     EnableWindow(g_mode,ready);
     if (ready && g_mode && !SendMessageW(g_mode,CB_GETDROPPEDSTATE,0,0) &&
         SendMessageW(g_mode,CB_GETCURSEL,0,0)!=g_last.nextMode)
         SendMessageW(g_mode,CB_SETCURSEL,g_last.nextMode,0);
     EnableWindow(g_combo, ready);
+#ifdef RA3_ONLINE_BETA
+    if (g_btnPause && (g_last.queue || g_last.cmd==CMD_PAUSE_AI || g_last.cmd==CMD_RESUME_AI))
+        SetWindowTextW(g_btnPause,L"等待游戏分发");
+    else
+#endif
     if (g_btnPause)
         SetWindowTextW(g_btnPause, g_last.aiPaused ? L"④ 恢复 AI（本局）"
                                                     : L"④ 暂停 AI（本局）");
-    if (ready && g_combo && g_last.nextDifficulty >= 0 && g_last.nextDifficulty <= 3) {
+    if (ready && g_combo && !SendMessageW(g_combo,CB_GETDROPPEDSTATE,0,0) && g_last.nextDifficulty >= 0 && g_last.nextDifficulty <= 3) {
         LRESULT cur = SendMessageW(g_combo, CB_GETCURSEL, 0, 0);
         if (cur != g_last.nextDifficulty)
             SendMessageW(g_combo, CB_SETCURSEL, g_last.nextDifficulty, 0);
@@ -784,11 +824,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND:
             switch (LOWORD(wp)) {
                 case 1: InjectDll(false); RefreshUi(); return 0;
+#ifndef RA3_ONLINE_PRESET
                 case 2: ChooseNext(true); RefreshUi(); return 0;
                 case 3: ChooseNext(false); RefreshUi(); return 0;
+#endif
                 case 4: WriteCmd(g_pid, CMD_TOGGLE_PANEL); RefreshUi(); return 0;
                 case 6: WriteCmd(g_pid, g_last.aiPaused ? CMD_RESUME_AI : CMD_PAUSE_AI);
                         RefreshUi(); return 0;
+#ifndef RA3_ONLINE_PRESET
                 case 7:
                     if (HIWORD(wp)==CBN_SELCHANGE) {
                         LONG mode=LONG(SendMessageW(g_mode,CB_GETCURSEL,0,0));
@@ -800,6 +843,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case 5:
                     if (HIWORD(wp) == CBN_SELCHANGE) ChooseDifficulty();
                     return 0;
+#endif
             }
             return 0;
         case WM_CLOSE:
@@ -840,7 +884,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-#ifdef RA3_ONLINE_ALPHA
+#ifdef RA3_ONLINE_BETA
+    L"RA3 联机副官 " ADJUTANT_VERSION_WIDE L" · Steam / 分发版",
+#elif defined(RA3_ONLINE_ALPHA)
     L"RA3 联机副官 " ADJUTANT_VERSION_WIDE
     L" · 多槽位 · 全局托管 · Steam / 分发版",
 #else
@@ -858,6 +904,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     g_btnInject  = CreateWindowExW(0, L"BUTTON", L"① 加载副官",
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    16, 128, 120, 34, hwnd, (HMENU)1, inst, nullptr);
+#ifdef RA3_ONLINE_PRESET
+    g_btnPanel = CreateWindowExW(0,L"BUTTON",L"显示或隐藏面板",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,146,128,146,34,hwnd,(HMENU)4,inst,nullptr);
+    g_btnPause = CreateWindowExW(0,L"BUTTON",L"暂停本槽 AI",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,302,128,148,34,hwnd,(HMENU)6,inst,nullptr);
+    CreateWindowExW(0,L"STATIC",L"预设 1      游戏槽位 2         全局托管  ·  困难        102",
+        WS_CHILD | WS_VISIBLE | SS_LEFT,16,181,455,26,hwnd,(HMENU)102,inst,nullptr);
+    CreateWindowExW(0,L"STATIC",L"预设 2      游戏槽位 3         指定托管  ·  残酷        113",
+        WS_CHILD | WS_VISIBLE | SS_LEFT,16,215,455,26,hwnd,(HMENU)103,inst,nullptr);
+#else
     g_btnAttach  = CreateWindowExW(0, L"BUTTON", L"② 下局启用",
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    146, 128, 130, 34, hwnd, (HMENU)2, inst, nullptr);
@@ -893,6 +949,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
         SendMessageW(g_mode,CB_ADDSTRING,0,(LPARAM)ModeName(MODE_SELECTED));
         SendMessageW(g_mode,CB_SETCURSEL,MODE_FULL,0);
     }
+#endif
 #ifdef RA3_ONLINE_ALPHA
     // Alpha-1b fixes every slot to full mode and hard difficulty. Hide the
     // preference controls rather than pretending they still work.
@@ -905,7 +962,23 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     ShowWindow(g_mode, SW_HIDE);
 #endif
     CreateWindowExW(0, L"STATIC",
-#ifdef RA3_ONLINE_ALPHA
+#ifdef RA3_ONLINE_PRESET
+                    L"双方在主菜单加载同一份预设版，进入双人测试房。\r\n"
+                    L"开局按游戏槽位自动分配，面板显示你的实际槽位。\r\n"
+                    L"等队伍就绪后，再选择己方兵营或单位。\r\n"
+                    L"2 号位按 Z+A 收回兵营，Z+S 交还。\r\n"
+                    L"3 号位按 Z+S 托管兵营，Z+A 收回。\r\n"
+                    L"各自检查新兵控制权，再轮流暂停和恢复 AI。\r\n"
+                    L"若出现失步或队伍异常，请保留双方日志和录像。",
+#elif defined(RA3_ONLINE_BETA)
+                    L"所有真人须加载同一版。各自选择模式和难度。\r\n"
+                    L"停用仅影响本槽。开局等设置同步后再使用热键。\r\n"
+                    L"Z+S 托管所选，Z+A 收回所选，X+A 暂停或恢复。\r\n"
+                    L"全局托管下，X+S 将手控对象全部交还副官。\r\n"
+                    L"指定托管下，X+S 收回全部已托管对象。\r\n"
+                    L"生产出的单位继承建筑归属。0-9 号编队照常使用。\r\n"
+                    L"请保留启动器旁的 adjutant.log 供双端核对。",
+#elif defined(RA3_ONLINE_ALPHA)
                     L"alpha-1b 联机测试：所有实际参赛玩家自动创建副官，固定全局托管 + 困难。\r\n"
                     L"先选己方单位或生产建筑，再按 Z+S 托管、Z+A 收回。\r\n"
                     L"X+S 把本机全部手控对象交还；X+A 暂停或恢复本机副官。\r\n"

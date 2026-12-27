@@ -1,5 +1,12 @@
 # RA3 副官 2.7.1 · 单文件启动器 · 战网客户端共存测试
 
+> [联机副官 Beta3 双人预设测试](online-beta3-preset.md) · `2.8.0-online-beta3-preset` · 控制版本 44。
+> `-OnlinePreset` 生成同一份双人测试包，游戏建队前按槽 2 全局困难 102、槽 3 指定残酷 113 创建。开局检查两队归属，保留局内热键同步。
+
+> [联机副官 Beta2 测试与设置说明](online-beta2.md) · `2.8.0-online-beta2` · 控制版本 43。
+> 使用 `-OnlineBeta` 构建。参战真人加载同一版，个人模式和难度可以不同。开局互相确认完整的逐槽配置，第 30 帧统一创建。
+> 双端日志使用 [Compare-OnlineBeta.ps1](Compare-OnlineBeta.ps1)。首轮建议 102 对 113。旧版说明见 [Beta1](online-beta1.md)。
+
 > 联机多槽位 alpha-1b 测试版的说明、限制和日志核对方法见
 > [online-alpha1.md](online-alpha1.md)。
 > alpha-1b 的实机结果、根因分析和 beta1 交接事项见

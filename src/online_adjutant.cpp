@@ -1,21 +1,17 @@
-// RA3 online adjutant alpha-1b.
-//
-// Every client creates one AI for every active human slot in the same order
-// and with the same fixed configuration (full control, hard difficulty).
-// Players signal their own adjutant slot with plugin-generated native
-// save-team commands injected through the game's UI command queue. All
-// clients apply the event when that command is dispatched; the sender does
-// not change state at key-down time.
-//
-// Temporary alpha-1b limits: full mode only, hard difficulty only, no tactical
-// buttons, and no launcher preference handling.
-
+// Alpha-1b keeps its fixed setup. Beta2 waits for dispatched slot settings
+// and a matching confirmation from every participant before creating any AI.
 #include "control.h"
 #include "selection.h"
 #include "version.h"
 #include "orders.h"
 #include "orders_build.h"
-#include "online_policy.h"
+#include "online_beta.h"
+#ifdef RA3_ONLINE_BETA
+#include "online_sync.h"
+#ifdef RA3_ONLINE_PRESET
+#include "online_preset.h"
+#endif
+#endif
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
@@ -115,6 +111,17 @@ static bool pressed(int code) {
 // ---------------------------------------------------------------- live state
 static constexpr U kMaxSlots = 20;
 static constexpr LONG kDifficulty = DIFF_HARD;
+#ifdef RA3_ONLINE_BETA
+#ifndef RA3_ONLINE_PRESET
+using Exchange=online::ConfigExchange;
+static_assert(kMaxSlots==Exchange::limit);
+static Exchange g_sync{};
+static U g_players[kMaxSlots]{};
+static void tickExchange(U frame);
+#endif
+static std::atomic<U> g_uiCode[kMaxSlots]{};
+static U g_pauseRequestedAt=0;
+#endif
 static constexpr U kPendingMax = 4;
 static constexpr U kAiLogLimit = 256;
 static constexpr U kFillLogLimit = 256;
@@ -123,13 +130,26 @@ static constexpr U kTransferLogLimit = 256;
 
 struct BornPending { U id = 0, object = 0, tries = 0; };
 struct Slot {
-    bool active = false;
+    bool active = false, selected = false;
+#ifdef RA3_ONLINE_PRESET
+    preset::Status teamStatus=preset::Status::Unchecked;
+#endif
     online::Match match{};
     bool paused = false;
     handoff::Control control{};
+    handoff::Delegated delegated{};
+    const handoff::List& records() const {
+        if (selected) return delegated;
+        return control;
+    }
     orders::Selection selection{};
     BornPending born[sel::limit]{};
     U bornCount = 0;
+#ifdef RA3_ONLINE_BETA
+    // Cumulative diagnostics continue beyond the per-line trace cap.
+    U aiCount=0, fillCount=0, audit=0;
+    void record(U word) { audit=audit*16777619u+word; }
+#endif
     U aiLog = 0;
     U fillLog = 0;
     U bornLog = 0;
@@ -170,6 +190,11 @@ static std::atomic<U> g_uiMask{0}, g_uiEvents{0}, g_uiLastSlot{0};
 static std::atomic<U> g_uiLastGroup{0}, g_uiLastFrame{0};
 
 static const wchar_t* eventName(U group) {
+#ifdef RA3_ONLINE_BETA
+    const U slot=g_uiLastSlot.load();
+    if (slot<kMaxSlots && (g_uiCode[slot].load()/10)%10==1 &&
+        group==online::groupReleaseAll) return L"全部收回";
+#endif
     switch (group) {
         case online::groupReserve: return L"收回所选";
         case online::groupRelease: return L"托管所选";
@@ -188,8 +213,8 @@ static void publishLocal() {
     if (g_localIndex >= 2 && g_localIndex < kMaxSlots &&
         g_slots[g_localIndex].active) {
         const Slot &s = g_slots[g_localIndex];
-        const U b = s.control.buildings();
-        units = int(s.control.count - b);
+        const U b = s.records().buildings();
+        units = int(s.records().count - b);
         buildings = int(b);
         paused = s.paused ? 1 : 0;
     }
@@ -225,6 +250,23 @@ static void clearPanelSnapshot() {
 }
 
 static void resetMatchState() {
+    InterlockedExchange(&g_ready,0);
+#ifdef RA3_ONLINE_BETA
+#ifndef RA3_ONLINE_PRESET
+    g_sync={};
+    for (auto &player:g_players) player=0;
+#endif
+    for (auto &code:g_uiCode) code.store(0);
+    g_pauseRequestedAt=0;
+    if (g_ctrl) {
+        InterlockedExchange(&g_ctrl->state,SETUP_NONE);
+        InterlockedExchange(&g_ctrl->player,0);
+        InterlockedExchange(&g_ctrl->ai,0);
+        InterlockedExchange(&g_ctrl->mgr,0);
+        InterlockedCompareExchange(&g_ctrl->cmd,CMD_NONE,CMD_PAUSE_AI);
+        InterlockedCompareExchange(&g_ctrl->cmd,CMD_NONE,CMD_RESUME_AI);
+    }
+#endif
     const DWORD self = GetCurrentThreadId();
     if (g_timer && g_timerThread == self) KillTimer(nullptr, g_timer);
     g_timer = 0;
@@ -288,13 +330,58 @@ static void drawPanel(HDC dc) {
     wchar_t slots[128]{};
     size_t used = 0;
     const U mask = g_uiMask.load();
-    for (U i = 2; i < kMaxSlots && used + 8 < 128; ++i) {
+    for (U i = 2; i < kMaxSlots && used + 10 < 128; ++i) {
         if (!(mask & (1u << i))) continue;
-        const int n = swprintf(slots + used, 128 - used, L"%s%u",
+#ifdef RA3_ONLINE_BETA
+        const int n = swprintf(slots + used, 128 - used, L"%ls%u=%03u",
+                               used ? L"  " : L"", i,g_uiCode[i].load());
+#else
+        const int n = swprintf(slots + used, 128 - used, L"%ls%u",
                                used ? L"," : L"", i);
+#endif
         if (n < 0 || size_t(n) >= 128 - used) break;
         used += size_t(n);
     }
+#ifdef RA3_ONLINE_BETA
+    const bool live=g_uiReady.load()!=0;
+    const LONG state=g_ctrl ? g_ctrl->state : SETUP_NONE;
+    const auto next=g_ctrl ? NextSettings(*g_ctrl) : OnlineSettings{1,MODE_FULL,DIFF_HARD};
+    const bool localOff=state==SETUP_DISABLED;
+    const LONG mode=live && g_ctrl ? g_ctrl->curMode : next.mode;
+    const LONG difficulty=live && g_ctrl ? g_ctrl->curDifficulty : next.difficulty;
+    const bool limited=mode==MODE_SELECTED;
+#ifdef RA3_ONLINE_PRESET
+    if (!live)
+        swprintf(line,512,L"%ls  /  联机副官 " ADJUTANT_VERSION_WIDE L"   双人预设",
+                 g_corona?L"日冕":ra3build::label);
+    else
+#endif
+        swprintf(line,512,L"%ls  /  联机副官 " ADJUTANT_VERSION_WIDE L"     %ls · %ls",
+                 g_corona?L"日冕":ra3build::label,ModeName(mode),DifficultyName(difficulty));
+    panelText(dc,12,8,line,RGB(136,206,255));
+    const wchar_t* phase=
+#ifdef RA3_ONLINE_PRESET
+        state==SETUP_PRESET_SKIPPED ? L"需要参战真人槽位 2 和 3，本局跳过" :
+        state==SETUP_CHECK_TEAMS ? L"正在检查队伍" :
+        state==SETUP_TEAMS_MISSING ? L"队伍未就绪，请保留日志" :
+#endif
+        state==SETUP_SYNC ? L"正在同步各槽设置" :
+        state==SETUP_SYNC_FAILED ? L"配置未对齐，本局跳过" :
+        localOff ? L"本槽停用" : live ? L"对局就绪" :
+        state==SETUP_FAILED || state==SETUP_ISOLATION_FAILED ? L"启动失败，请检查日志" :
+        state==SETUP_STARTED ? L"正在创建" : L"等待开局";
+    if (live) swprintf(line,512,L"%ls    本机槽位 %d    副官槽位 [%ls]",phase,g_uiLocal.load(),slots);
+#ifdef RA3_ONLINE_PRESET
+    else swprintf(line,512,L"%ls",phase);
+#else
+    else swprintf(line,512,L"%ls    下局 %ls    本槽码 %03u",phase,next.enabled?L"启用":L"停用",next.code());
+#endif
+    panelText(dc,12,37,line,live && state==SETUP_READY?RGB(138,235,183):RGB(255,209,129));
+    swprintf(line,512,L"%ls    单位 %d    建筑 %d       本槽 AI  %ls",
+        limited?L"已托管":L"已收回",g_uiUnits.load(),g_uiBuildings.load(),
+        (!live || localOff || state!=SETUP_READY)?L"未就绪":g_ctrl->queue?L"等待分发":g_uiPaused.load()?L"已暂停":L"运行中");
+    panelText(dc,12,63,line,RGB(214,226,240));
+#else
     swprintf(line, 512, L"%ls  /  联机副官 " ADJUTANT_VERSION_WIDE
              L"    固定：全局托管 / 困难",
              g_corona ? L"日冕" : ra3build::label);
@@ -308,6 +395,7 @@ static void drawPanel(HDC dc) {
              g_uiUnits.load(), g_uiBuildings.load(),
              g_uiPaused.load() ? L"已暂停" : L"运行中");
     panelText(dc, 12, 63, line, RGB(163, 182, 204));
+#endif
     if (g_uiEvents.load()) {
         swprintf(line, 512, L"最近事件：槽位 %u   %ls   帧 %u",
                  g_uiLastSlot.load(), eventName(g_uiLastGroup.load()),
@@ -316,6 +404,23 @@ static void drawPanel(HDC dc) {
         swprintf(line, 512, L"最近事件：无");
     }
     panelText(dc, 12, 89, line, RGB(163, 182, 204));
+#ifdef RA3_ONLINE_BETA
+    panelText(dc,12,125,limited?
+        L"Z+S 托管所选     Z+A 收回所选     X+S 全部收回     X+A 暂停或恢复":
+        L"Z+S 交还所选     Z+A 收回所选     X+S 全部交还     X+A 暂停或恢复",
+        RGB(193,214,235));
+    panelText(dc,12,151,limited?
+        L"只托管名单内的单位和生产建筑。建筑生产的新单位自动交给副官。":
+        L"默认由副官控制。手控生产建筑产出的单位会自动交给玩家。",RGB(163,182,204));
+#ifdef RA3_ONLINE_PRESET
+    swprintf(line,512,L"预设 1    槽 2 全局困难 102        预设 2    槽 3 指定残酷 113");
+#else
+    swprintf(line,512,L"下局 %ls · %ls · %ls    本槽码 %03u    开局自动同步",
+        next.enabled?L"启用":L"停用",ModeName(next.mode),DifficultyName(next.difficulty),next.code());
+#endif
+    panelText(dc,12,177,line,RGB(255,209,129));
+    panelText(dc,12,203,L"移交与暂停在分发帧生效。组合键仍可能触发原生停止或散开。",RGB(163,182,204));
+#else
     panelText(dc, 12, 125, L"Z+A 收回所选    Z+S 托管所选    X+A 暂停/恢复    X+S 全部交还",
               RGB(193, 214, 235));
     panelText(dc, 12, 151, L"事件只在两端同一分发帧生效；所有客户端必须使用同一版本。",
@@ -324,6 +429,7 @@ static void drawPanel(HDC dc) {
               RGB(255, 209, 129));
     panelText(dc, 12, 203, L"Alpha-1b 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
               RGB(163, 182, 204));
+#endif
     panelText(dc, 12, 229, L"日志写入启动器目录的 adjutant.log。", RGB(138, 235, 183));
     SelectObject(dc, oldFont);
     DeleteObject(font);
@@ -495,8 +601,8 @@ static bool formatIds(char* out, size_t cap, const U* ids, U count) {
 static void logControlList(const Slot& s, const char* why) {
     U ids[sel::limit];
     U n = 0;
-    for (U i = 0; i < s.control.count && n < sel::limit; ++i) {
-        const U id = s.control.tracked[i].id;
+    for (U i = 0; i < s.records().count && n < sel::limit; ++i) {
+        const U id = s.records().tracked[i].id;
         if (id) ids[n++] = id;
     }
     std::sort(ids, ids + n);
@@ -509,7 +615,7 @@ static void logControlList(const Slot& s, const char* why) {
     formatIds(text, sizeof text, ids, n);
     Log("online: control seq=%u frame=%u slot=%u why=%s paused=%d count=%u buildings=%u xor=%08X sum=%08X ids=[%s]",
         g_matchSerial, gameFrame(), s.match.index, why, s.paused ? 1 : 0,
-        s.control.count, s.control.buildings(), checksum, sum, text);
+        s.records().count, s.records().buildings(), checksum, sum, text);
 }
 
 static void transferNative(U slotIndex, U player, U object, bool give, U id,
@@ -591,7 +697,7 @@ static void cancelBornIds(Slot& s, const U* ids, U count, const handoff::Box* bo
 static void pruneBornToControlList(Slot& s) {
     for (U i = 0; i < s.bornCount;) {
         const BornPending& b = s.born[i];
-        if (!s.control.has({b.id, b.object})) {
+        if (!s.records().has({b.id, b.object})) {
             s.born[i] = s.born[--s.bornCount];
         } else {
             ++i;
@@ -599,8 +705,33 @@ static void pruneBornToControlList(Slot& s) {
     }
 }
 
+#ifdef RA3_ONLINE_PRESET
+static void publishControlState(LONG state);
+static void checkPresetTeams(U frame) {
+    bool ok=true;
+    for (U i=2;i<=3;++i) {
+        Slot &slot=g_slots[i];
+        const auto health=preset::check(readGame,slot.match);
+        if (health!=slot.teamStatus || frame==30 || frame%300==0)
+            Log("online: team-check seq=%u frame=%u slot=%u status=%s",
+                g_matchSerial,frame,i,preset::reason(health));
+        slot.teamStatus=health;
+        if (health!=preset::Status::Ready) ok=false;
+    }
+    // This reports status only. Do not delay the AI filter or change any team.
+    const LONG state=ok ? SETUP_READY : (frame<30 ? SETUP_CHECK_TEAMS : SETUP_TEAMS_MISSING);
+    if (g_ctrl && g_ctrl->state!=state) publishControlState(state);
+}
+#endif
+
 static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
-    const char* action = group == online::groupReserve ? "reserve" :
+#ifdef RA3_ONLINE_PRESET
+    if (frame) checkPresetTeams(frame);
+#endif
+    const char* action = s.selected && group==online::groupReserve ? "recall" :
+                         s.selected && group==online::groupRelease ? "delegate" :
+                         s.selected && group==online::groupReleaseAll ? "recall-all" :
+                         group == online::groupReserve ? "reserve" :
                          group == online::groupRelease ? "release" :
                          group == online::groupReleaseAll ? "release-all" : "pause";
     Log("online: event seq=%u frame=%u slot=%u group=%u action=%s idCount=%u",
@@ -615,6 +746,13 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
     }
     if (group == online::groupPause) {
         s.paused = !s.paused;
+#ifdef RA3_ONLINE_BETA
+        if (s.match.index==g_localIndex) {
+            g_pauseRequestedAt=0;
+            InterlockedExchange(&g_ctrl->aiPaused,s.paused?1:0);
+            InterlockedExchange(&g_ctrl->queue,0);
+        }
+#endif
         s.selection.clear();
         Log("online: apply seq=%u slot=%u paused=%d", g_matchSerial,
             s.match.index, s.paused ? 1 : 0);
@@ -626,7 +764,10 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
         transferNative(s.match.index, player, object, give, id, before, target);
     };
     handoff::Result result{};
-    if (group == online::groupReleaseAll) {
+    if (s.selected && group==online::groupReleaseAll) {
+        result=online::recallAll(readGame,s.match,s.delegated,invoke);
+        pruneBornToControlList(s);
+    } else if (group == online::groupReleaseAll) {
         handoff::Box box{};
         if (!online::boxFromList(readGame, s.match, s.control, box)) {
             Log("online: apply seq=%u slot=%u action=release-all empty", g_matchSerial,
@@ -649,12 +790,12 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
                 g_matchSerial, s.match.index, action);
             return;
         }
-        result = online::apply(readGame, s.match, box,
-                               group == online::groupReserve
-                                   ? handoff::Action::Take
-                                   : handoff::Action::Give,
-                               s.control, invoke);
-        cancelBornIds(s, nullptr, 0, &box);
+        const auto op=group==online::groupReserve ? handoff::Action::Take : handoff::Action::Give;
+        result=s.selected
+            ? online::selectedApply(readGame,s.match,box,op,s.delegated,invoke)
+            : online::apply(readGame,s.match,box,op,s.control,invoke);
+        // A repeated grant must not cancel a newborn's pending transfer.
+        if (!s.selected || op==handoff::Action::Take) cancelBornIds(s,nullptr,0,&box);
         pruneBornToControlList(s);
     }
     Log("online: apply seq=%u slot=%u action=%s changed=%u skipped=%u failed=%u expired=%d",
@@ -665,7 +806,7 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
 }
 
 // ------------------------------------------------------------ input events
-static void enqueuePending(U group, const U* ids, U count) {
+static bool enqueuePending(U group, const U* ids, U count) {
     bool dropped = false;
     AcquireSRWLockExclusive(&g_pendingLock);
     if (g_pendingCount < kPendingMax) {
@@ -680,6 +821,7 @@ static void enqueuePending(U group, const U* ids, U count) {
     if (dropped)
         Log("online: input-drop seq=%u slot=%u group=%u", g_matchSerial,
             g_localIndex, group);
+    return !dropped;
 }
 
 static bool localSlotCurrent() {
@@ -801,8 +943,8 @@ static void queueSelection(U group) {
 static U firstPlayerObjectId() {
     if (!localSlotCurrent()) return 0;
     const Slot& s = g_slots[g_localIndex];
-    if (s.control.count && s.control.tracked[0].id)
-        return s.control.tracked[0].id;
+    if (s.records().count && s.records().tracked[0].id)
+        return s.records().tracked[0].id;
     if (s.selection.valid && s.selection.ids.size && s.selection.ids.data[0])
         return s.selection.ids.data[0];
     handoff::Box box{};
@@ -823,21 +965,40 @@ static U firstPlayerObjectId() {
 
 static void queueSimple(U group) {
     if (!localSlotCurrent()) return;
-    U id = 0;
-    if (group == online::groupReleaseAll) {
-        const Slot& s = g_slots[g_localIndex];
-        if (!s.control.count || !s.control.tracked[0].id) return;
-        id = s.control.tracked[0].id;
-    } else {
-        id = firstPlayerObjectId();
-        if (!id) {
-            enqueuePending(group, nullptr, 0);
-            return;
-        }
+    if (group==online::groupReleaseAll) {
+        const auto& list=g_slots[g_localIndex].records();
+        if (list.count && list.tracked[0].id)
+            enqueuePending(group,&list.tracked[0].id,1);
+        return;
     }
-    const U ids[1] = {id};
-    enqueuePending(group, ids, 1);
+    if (group!=online::groupPause) return;
+#ifdef RA3_ONLINE_BETA
+    // One outstanding toggle per local human. Waiting never changes AI state.
+    if (!g_ctrl || g_ctrl->queue) return;
+#endif
+    const U id=firstPlayerObjectId();
+    if (!enqueuePending(group,id?&id:nullptr,id?1:0)) return;
+#ifdef RA3_ONLINE_BETA
+    g_pauseRequestedAt=gameFrame();
+    InterlockedExchange(&g_ctrl->queue,1);
+#endif
 }
+
+#ifdef RA3_ONLINE_BETA
+static void handlePauseRequest(U frame) {
+    if (g_ctrl->queue && frame-g_pauseRequestedAt>=150) {
+        InterlockedExchange(&g_ctrl->queue,0);
+        Log("online: pause-timeout seq=%u slot=%u frame=%u",g_matchSerial,g_localIndex,frame);
+    }
+    // Only the game thread queues the native event. The panel thread owns
+    // CMD_TOGGLE_PANEL. Never toggle state on the launcher or on enqueue.
+    const LONG cmd=g_ctrl->cmd;
+    if (cmd!=CMD_PAUSE_AI && cmd!=CMD_RESUME_AI) return;
+    if (InterlockedCompareExchange(&g_ctrl->cmd,CMD_NONE,cmd)!=cmd) return;
+    if (g_slots[g_localIndex].paused!=(cmd==CMD_PAUSE_AI))
+        queueSimple(online::groupPause);
+}
+#endif
 
 static VOID CALLBACK onInputTimer(HWND, UINT, UINT_PTR, DWORD) {
     if (!localSlotCurrent()) {
@@ -861,19 +1022,23 @@ static VOID CALLBACK onInputTimer(HWND, UINT, UINT_PTR, DWORD) {
         queueSelection(online::groupRelease);
 }
 
-static void injectEvent(U group, const U* ids, U count) {
+static bool injectEvent(U group, const U* ids, U count) {
+    const char *failLabel="inject-fail";
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+    if (group==online::groupSettings) failLabel="config-send-fail";
+#endif
     U queue = 0;
     if (!wordGame(ra3build::uiQueue, &queue) || !sel::valid(queue)) {
-        Log("online: inject-fail seq=%u slot=%u group=%u reason=queue",
-            g_matchSerial, g_localIndex, group);
-        return;
+        Log("online: %s seq=%u slot=%u group=%u reason=queue",
+            failLabel, g_matchSerial, g_localIndex, group);
+        return false;
     }
     auto make = reinterpret_cast<MakeOrderFn>(uintptr_t(ra3build::makeUiOrder));
     void* msg = make(reinterpret_cast<void*>(uintptr_t(queue)), U(orders::saveTeam));
     if (!msg) {
-        Log("online: inject-fail seq=%u slot=%u group=%u reason=create",
-            g_matchSerial, g_localIndex, group);
-        return;
+        Log("online: %s seq=%u slot=%u group=%u reason=create",
+            failLabel, g_matchSerial, g_localIndex, group);
+        return false;
     }
     auto addInt = reinterpret_cast<AddArgFn>(uintptr_t(orders::addInt));
     auto addId = reinterpret_cast<AddArgFn>(uintptr_t(orders::addId));
@@ -883,8 +1048,13 @@ static void injectEvent(U group, const U* ids, U count) {
     wordGame(U(uintptr_t(msg)) + 0x10, &index);
     char text[256]{};
     formatIds(text, sizeof text, ids, count);
-    Log("online: inject seq=%u frame=%u slot=%u index=%u group=%u count=%u ids=[%s]",
-        g_matchSerial, gameFrame(), g_localIndex, index, group, count, text);
+    const char *label="inject";
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+    if (group==online::groupSettings) label="config-send";
+#endif
+    Log("online: %s seq=%u frame=%u slot=%u index=%u group=%u count=%u ids=[%s]",
+        label, g_matchSerial, gameFrame(), g_localIndex, index, group, count, text);
+    return true;
 }
 
 static void flushPendingInputs() {
@@ -898,7 +1068,8 @@ static void flushPendingInputs() {
     for (U i = 1; i < g_pendingCount; ++i) g_pending[i - 1] = g_pending[i];
     --g_pendingCount;
     ReleaseSRWLockExclusive(&g_pendingLock);
-    injectEvent(item.group, item.ids, item.count);
+    if (!injectEvent(item.group,item.ids,item.count) && item.group==online::groupPause)
+        InterlockedExchange(&g_ctrl->queue,0);
     publishLocal();
 }
 
@@ -913,7 +1084,7 @@ static void settleBorn() {
         bool changedPerSlot = false;
         for (U i = 0; i < s.bornCount;) {
             BornPending& b = s.born[i];
-            if (!s.control.has({b.id, b.object})) {
+            if (!s.records().has({b.id, b.object})) {
                 Log("online: born-cancel seq=%u slot=%u id=%u", g_matchSerial, si,
                     b.id);
                 changedPerSlot = true;
@@ -937,17 +1108,19 @@ static void settleBorn() {
                 }
                 continue;
             }
-            if (team == teams.manual) {
+            // A selected-mode unit may already be in an AI task team.
+            const U target=s.selected ? teams.automatic : teams.manual;
+            if (s.selected ? team!=teams.manual : team==teams.manual) {
                 changedPerSlot = true;
                 b = s.born[--s.bornCount];
                 continue;
             }
             auto fn = reinterpret_cast<TransferFn>(uintptr_t(ra3build::entry));
             fn(reinterpret_cast<void*>(uintptr_t(s.match.player)),
-               reinterpret_cast<void*>(uintptr_t(b.object)), 0);
+               reinterpret_cast<void*>(uintptr_t(b.object)), s.selected ? 1 : 0);
             U after = 0;
             const bool moved = wordGame(b.object + 0x414, &after) &&
-                               after == teams.manual;
+                               after == target;
             if (moved) {
                 if (s.bornLog < kBornLogLimit) {
                     ++s.bornLog;
@@ -970,23 +1143,70 @@ static void settleBorn() {
 }
 
 static void __attribute__((force_align_arg_pointer)) onTickEntry() {
-    if (!g_ready || g_inTeamHook || !g_ctrl) return;
+    if (g_inTeamHook || !g_ctrl) return;
+#ifdef RA3_ONLINE_BETA
+    if (GetCurrentThreadId()!=g_gameThread) return;
+#ifndef RA3_ONLINE_PRESET
+    if (g_sync.waiting) {
+        const U now=gameFrame();
+        if (now && now!=g_lastTickFrame) {
+            g_lastTickFrame=now;
+            tickExchange(now);
+        }
+        return;
+    }
+#endif
+#endif
+    if (!g_ready) return;
     const U frame = gameFrame();
     if (!frame || frame == g_lastTickFrame) return;
     g_lastTickFrame = frame;
+#ifdef RA3_ONLINE_PRESET
+    if (frame<=30 || frame%30==0 || g_ctrl->state==SETUP_CHECK_TEAMS)
+        checkPresetTeams(frame);
+#endif
     if (frame >= g_fogNextFrame) {
         g_fogNextFrame = frame + 300;
         logFogState();
     }
+#ifdef RA3_ONLINE_BETA
+    // Local eligibility only gates input. Every peer must still settle all
+    // pending births, including when the local player is already defeated.
+    if (localSlotCurrent()) {
+        handlePauseRequest(frame);
+        flushPendingInputs();
+    }
+    settleBorn();
+    if (frame%30==0) {
+        for (U index=2;index<kMaxSlots;++index) {
+            Slot &s=g_slots[index];
+            if (!s.active || !online::current(readGame,s.match)) continue;
+            const U before=s.records().count;
+            if (s.selected) s.delegated.prune(readGame,s.match.player);
+            else if (!s.bornCount) {
+                handoff::Teams sides{};
+                if (online::teams(readGame,s.match,sides))
+                    online::prune(readGame,s.control,s.match,sides);
+            }
+            if (s.records().count!=before) logControlList(s,"prune");
+            if (frame%300==0) {
+                Log("online: audit seq=%u frame=%u slot=%u messages=%u groups=%u trace=%08X",
+                    g_matchSerial,frame,index,s.aiCount,s.fillCount,s.audit);
+                logControlList(s,"audit");
+            }
+        }
+    }
+#else
     if (!localSlotCurrent()) return;
     flushPendingInputs();
     settleBorn();
+#endif
     publishLocal();
 }
 
 // ------------------------------------------------------------- AI messages
 static bool reservedProducer(Slot& s, const orders::Header& h) {
-    if (!s.control.count || !h.count || h.count > h.capacity ||
+    if (!s.records().count || !h.count || h.count > h.capacity ||
         !sel::valid(h.args)) return false;
     orders::Arg a{};
     return wordGame(h.args, &a) && a.type == 4 && a.value &&
@@ -1016,6 +1236,10 @@ static void onlineProcessAi(void* logic, void* msg, U flag) {
     }
     const U frame = gameFrame();
     auto note = [&](int allow, const char* why) {
+#ifdef RA3_ONLINE_BETA
+        ++s.aiCount;
+        s.record(frame); s.record(h.kind); s.record(U(allow));
+#endif
         if (s.aiLog >= kAiLogLimit) return;
         ++s.aiLog;
         Log("online: ai seq=%u frame=%u slot=%u kind=%03X allow=%d%s%s",
@@ -1037,7 +1261,12 @@ static void onlineProcessAi(void* logic, void* msg, U flag) {
              result == orders::Result::Invalid ? "selection-invalid" : "selection");
         return;
     }
-    if (orders::productionOrder(h.kind) || h.kind == orders::cancelUnit ||
+    if (s.selected) {
+        if (!online::selectedOrder(readGame,s.match,s.delegated,s.selection,h)) {
+            note(0, "not-delegated");
+            return;
+        }
+    } else if (orders::productionOrder(h.kind) || h.kind == orders::cancelUnit ||
         h.kind == orders::cancelStructure || h.kind == orders::sell) {
         if (reservedProducer(s, h)) {
             note(0, "reserved-producer");
@@ -1072,6 +1301,10 @@ static void onlineFillAi(Slot& s, U kind, void* group) {
     }
     U added = 0;
     U addedIds[16]{};
+#ifdef RA3_ONLINE_BETA
+    ++s.fillCount;
+    s.record(gameFrame()); s.record(kind);
+#endif
     for (U* it = out.first; it && it != out.last; ++it) {
         const U o = *it;
         U oid = 0, own = 0;
@@ -1079,12 +1312,19 @@ static void onlineFillAi(Slot& s, U kind, void* group) {
             !wordGame(o + 0x418, &own) ||
             oid == 0 || own != s.match.player ||
             !s.selection.ids.contains(oid) ||
-            s.control.has({oid, o})) continue;
+            (s.selected ? !s.delegated.permits(readGame,s.match.player,{oid,o})
+                        : s.control.has({oid, o}))) continue;
         add(group, reinterpret_cast<void*>(uintptr_t(o)));
+#ifdef RA3_ONLINE_BETA
+        s.record(oid);
+#endif
         if (added < 16) addedIds[added] = oid;
         ++added;
     }
     if (out.first) release(out.first);
+#ifdef RA3_ONLINE_BETA
+    s.record(added);
+#endif
     if (s.fillLog < kFillLogLimit) {
         ++s.fillLog;
         char text[192]{};
@@ -1159,9 +1399,8 @@ onlineBornHook(void* context, void* producer, void* unit) {
     online::Born result{};
     U si = 0;
     if (g_ready && tid == g_gameThread && !g_inTeamHook) {
-        si = online::inheritFirst(
-            readGame, g_slots, kMaxSlots, U(uintptr_t(producer)),
-            U(uintptr_t(unit)), result);
+        const U factory=U(uintptr_t(producer)), child=U(uintptr_t(unit));
+        si=online::inheritBySlot(readGame,g_slots,kMaxSlots,factory,child,result);
     }
     if (si >= 2 && si < kMaxSlots) {
         Slot& s = g_slots[si];
@@ -1188,7 +1427,7 @@ onlineBornHook(void* context, void* producer, void* unit) {
             for (U x = 2; x < kMaxSlots; ++x) {
                 Slot& s = g_slots[x];
                 if (!s.active) continue;
-                const handoff::Ref* row = s.control.find(pid);
+                const handoff::Ref* row = s.records().find(pid);
                 if (!row) continue;
                 if (s.bornMiss < 8) {
                     ++s.bornMiss;
@@ -1434,6 +1673,8 @@ static void rejectMatch(corona::Reason reason, const char* where) {
     publishControlState(SETUP_ISOLATION_FAILED);
 }
 
+static void createPlayers(const U* targets);
+
 static void StartMatch() {
     if (!g_ctrl || g_ctrl->magic != CTRL_MAGIC ||
         g_ctrl->version != STATUS_VERSION ||
@@ -1442,13 +1683,14 @@ static void StartMatch() {
     resetMatchState();
     InterlockedExchange(&g_ctrl->issue, corona::Ok);
     g_matchSerial = U(InterlockedIncrement(&g_ctrl->tick));
-    InterlockedExchange(&g_ctrl->nextEnabled, 1);
-    InterlockedExchange(&g_ctrl->nextMode, MODE_FULL);
-    InterlockedExchange(&g_ctrl->nextDifficulty, kDifficulty);
-    InterlockedExchange(&g_ctrl->curMode, MODE_FULL);
-    InterlockedExchange(&g_ctrl->curDifficulty, kDifficulty);
-    Log("online: match-begin seq=%u env=%s mode=full difficulty=hard",
-        g_matchSerial, g_corona ? "corona-3.259" : "stock-1.12");
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+    const OnlineSettings cfg=NextSettings(*g_ctrl);
+    if (!cfg.valid()) {
+        Log("online: config-invalid seq=%u",g_matchSerial);
+        publishControlState(SETUP_FAILED);
+        return;
+    }
+#endif
     const U local = localPlayerObject();
     U localIndex = 0;
     if (!local || !wordGame(local + 0x20, &localIndex) ||
@@ -1459,6 +1701,24 @@ static void StartMatch() {
     }
     g_localPlayer = local;
     g_localIndex = localIndex;
+#ifdef RA3_ONLINE_BETA
+#ifdef RA3_ONLINE_PRESET
+    const OnlineSettings cfg=preset::settings(localIndex);
+#endif
+    InterlockedExchange(&g_ctrl->curMode,cfg.mode);
+    InterlockedExchange(&g_ctrl->curDifficulty,cfg.difficulty);
+    Log("online: match-begin seq=%u env=%s enabled=%ld mode=%s difficulty=%ld code=%03u",
+        g_matchSerial,g_corona?"corona-3.259":"stock-1.12",cfg.enabled,
+        cfg.mode==MODE_SELECTED?"selected":"full",cfg.difficulty,cfg.code());
+#else
+    InterlockedExchange(&g_ctrl->nextEnabled, 1);
+    InterlockedExchange(&g_ctrl->nextMode, MODE_FULL);
+    InterlockedExchange(&g_ctrl->nextDifficulty, kDifficulty);
+    InterlockedExchange(&g_ctrl->curMode, MODE_FULL);
+    InterlockedExchange(&g_ctrl->curDifficulty, kDifficulty);
+    Log("online: match-begin seq=%u env=%s mode=full difficulty=hard",
+        g_matchSerial, g_corona ? "corona-3.259" : "stock-1.12");
+#endif
     U aiMap = 0;
     if (!aiManagerLookupReady(aiMap)) {
         rejectMatch(corona::Connection, "ai-manager-map");
@@ -1517,6 +1777,15 @@ static void StartMatch() {
     }
     Log("online: targets seq=%u local=%u slots=[%s] count=%u",
         g_matchSerial, localIndex, slotList, targetCount);
+#ifdef RA3_ONLINE_PRESET
+    U participants=0;
+    for (U i=2;i<kMaxSlots;++i) if (targets[i]) participants|=1u<<i;
+    if (!preset::supports(participants,localIndex)) {
+        Log("online: preset-skip seq=%u local=%u slots=[%s]",g_matchSerial,localIndex,slotList);
+        publishControlState(SETUP_PRESET_SKIPPED);
+        return;
+    }
+#endif
     battle::client.refresh();
     const auto native = orders::playerRoute(readGame,
         [](U) { return false; });
@@ -1568,12 +1837,105 @@ static void StartMatch() {
         rejectMatch(corona::Dispatch, "tick-hook");
         return;
     }
+    g_gameThread=GetCurrentThreadId();
+#ifdef RA3_ONLINE_PRESET
+    // Still in the original pre-TeamSetup callback. Do not wait for a tick,
+    // read a launcher preference or run an exchange for this fixed table.
+    for (U i=2;i<=3;++i) {
+        const auto p=preset::settings(i);
+        g_uiCode[i].store(p.code());
+        Log("online: config-slot seq=%u stage=pre-team slot=%u code=%03u",
+            g_matchSerial,i,p.code());
+    }
+    Log("online: preset-commit seq=%u stage=pre-team slots=[2,3]",g_matchSerial);
+    createPlayers(targets);
+#elif defined(RA3_ONLINE_BETA)
+    U mask=0;
+    for (U i=2;i<kMaxSlots;++i) {
+        g_players[i]=targets[i];
+        if (targets[i]) mask|=1u<<i;
+    }
+    if (!g_sync.start(mask,localIndex,cfg)) {
+        publishControlState(SETUP_SYNC_FAILED);
+        return;
+    }
+    publishControlState(SETUP_SYNC);
+    Log("online: config-wait seq=%u local=%u mask=%05X commit=%u",
+        g_matchSerial,localIndex,mask,Exchange::commitFrame);
+#else
+    createPlayers(targets);
+#endif
+}
+
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+static bool rosterCurrent() {
+    U map=0;
+    if (localPlayerObject()!=g_localPlayer || !aiManagerLookupReady(map)) return false;
+    // Preflight every participant again before making any changes.
+    for (U i=2;i<kMaxSlots;++i) {
+        const U p=g_players[i];
+        if (!p) continue;
+        U type=0,ai=0,mgr=0;
+        if (playerAt(i)!=p || !wordGame(p+0x2c,&type) || type ||
+            !wordGame(p+0x8c,&ai) || ai || !wordGame(p+0x90,&mgr) || mgr ||
+            !aiManagerLookupPlayer(map,p)) return false;
+    }
+    return true;
+}
+
+static void tickExchange(U frame) {
+    const auto state=g_sync.tick(frame);
+    if (state==Exchange::Decision::Waiting) {
+        const auto m=g_sync.outgoing(frame);
+        if (m.count) injectEvent(online::groupSettings,m.data,m.count);
+        return;
+    }
+    if (state==Exchange::Decision::Closed) return;
+    if (state==Exchange::Decision::Abort || !rosterCurrent()) {
+        Log("online: config-abort seq=%u frame=%u reason=%s targets=%05X offers=%05X confirmations=%05X",
+            g_matchSerial,frame,g_sync.failure?g_sync.failure:"roster-changed",
+            g_sync.targets,g_sync.received,g_sync.confirmed);
+        publishControlState(SETUP_SYNC_FAILED);
+        return;
+    }
+    for (U i=2;i<kMaxSlots;++i) if (g_sync.member(i)) {
+        const auto &cfg=g_sync.table[i];
+        g_uiCode[i].store(cfg.code());
+        Log("online: config-slot seq=%u frame=%u slot=%u code=%03u",
+            g_matchSerial,frame,i,cfg.code());
+    }
+    Log("online: config-commit seq=%u frame=%u targets=%05X offers=%05X confirmations=%05X",
+        g_matchSerial,frame,g_sync.targets,g_sync.received,g_sync.confirmed);
+    createPlayers(g_players);
+}
+#endif
+
+static void createPlayers(const U* targets) {
     publishControlState(SETUP_STARTED);
+    char slotList[128]{};
+    U used=0;
     auto create = reinterpret_cast<CreateAiFn>(uintptr_t(ra3build::createAI));
     for (U index = 2; index < kMaxSlots; ++index) {
         const U p = targets[index];
         if (!p) continue;
-        create(reinterpret_cast<void*>(uintptr_t(p)), 1, 1, int(kDifficulty));
+        Slot& s = g_slots[index];
+#ifdef RA3_ONLINE_BETA
+#ifdef RA3_ONLINE_PRESET
+        const auto cfg=preset::settings(index);
+        Log("online: create-start seq=%u stage=pre-team slot=%u code=%03u",
+            g_matchSerial,index,cfg.code());
+#else
+        const auto &cfg=g_sync.table[index];
+        if (!cfg.enabled) continue;
+        Log("online: create-start seq=%u frame=%u slot=%u code=%03u",
+            g_matchSerial,gameFrame(),index,cfg.code());
+#endif
+        s.selected=cfg.mode==MODE_SELECTED;
+        const LONG difficulty=cfg.difficulty;
+#else
+        const LONG difficulty=kDifficulty;
+#endif
+        create(reinterpret_cast<void*>(uintptr_t(p)), 1, 1, int(difficulty));
         U ai = 0, mgr = 0;
         if (!wordGame(p + 0x8c, &ai) || !ai ||
             !wordGame(p + 0x90, &mgr) || !mgr) {
@@ -1582,28 +1944,32 @@ static void StartMatch() {
             publishControlState(SETUP_FAILED);
             return;
         }
-        Slot& s = g_slots[index];
+        const int n=std::snprintf(slotList+used,sizeof slotList-used,"%s%u",used?",":"",index);
+        if (n>0 && U(n)<sizeof slotList-used) used+=U(n);
         s.active = true;
         s.match = {g_matchSerial, index, p, ai, mgr};
         s.paused = false;
         ++g_slotCount;
         Log("online: create seq=%u slot=%u player=%08X ai=%08X mgr=%08X difficulty=%ld",
-            g_matchSerial, index, p, ai, mgr, kDifficulty);
+            g_matchSerial, index, p, ai, mgr, difficulty);
     }
-    g_gameThread = GetCurrentThreadId();
-    InterlockedExchange(&g_ready, 1);
-    InterlockedExchange(&g_ctrl->player, LONG(local));
-    InterlockedExchange(&g_ctrl->ai, LONG(g_slots[localIndex].match.ai));
-    InterlockedExchange(&g_ctrl->mgr, LONG(g_slots[localIndex].match.manager));
+    const bool localActive=g_slots[g_localIndex].active;
     InterlockedExchange(&g_ctrl->aiPaused, 0);
-    publishControlState(SETUP_READY);
-    g_timerThread = GetCurrentThreadId();
-    g_timer = SetTimer(nullptr, 0, 25, onInputTimer);
-    if (!g_timer) Log("online: input-timer-fail seq=%u error=%lu",
-                      g_matchSerial, GetLastError());
+    InterlockedExchange(&g_ready, g_slotCount ? 1 : 0);
     publishLocal();
+#ifdef RA3_ONLINE_PRESET
+    publishControlState(SETUP_CHECK_TEAMS);
+#else
+    publishControlState(localActive ? SETUP_READY : SETUP_DISABLED);
+#endif
+    if (localActive) {
+        g_timerThread = GetCurrentThreadId();
+        g_timer = SetTimer(nullptr, 0, 25, onInputTimer);
+        if (!g_timer) Log("online: input-timer-fail seq=%u error=%lu",
+                          g_matchSerial, GetLastError());
+    }
     Log("online: ready seq=%u local=%u slots=[%s] count=%u",
-        g_matchSerial, localIndex, slotList, targetCount);
+        g_matchSerial, g_localIndex, slotList, g_slotCount);
 }
 
 static void __attribute__((force_align_arg_pointer)) OnTeamSetupHook() {
@@ -1630,8 +1996,12 @@ static bool installTeamSetupHook() {
 // extracts a plugin event, normalizes the native save-team loop to the group
 // argument only, then applies the event on every client.
 static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) {
-    if (!g_ready || g_inTeamHook || GetCurrentThreadId() != g_gameThread ||
-        !raw) return;
+    if (g_inTeamHook || GetCurrentThreadId()!=g_gameThread || !raw) return;
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+    if (!g_ready && !g_sync.targets) return;
+#else
+    if (!g_ready) return;
+#endif
     const U msg = U(uintptr_t(raw));
     if (!sel::valid(msg)) return;
     U hq = 0;
@@ -1640,14 +2010,48 @@ static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) 
     if (!SafeRead(reinterpret_cast<const uint8_t*>(raw) + 8, &h)) return;
     if (h.queue != hq || h.kind != orders::saveTeam ||
         h.index < 2 || h.index >= kMaxSlots) return;
-    Slot& s = g_slots[h.index];
-    if (!s.active || !online::current(readGame, s.match)) return;
     if (!sel::valid(h.args) || !h.count || h.count > h.capacity ||
         h.count > sel::limit + 1) return;
     orders::Arg first{};
-    if (!wordGame(h.args, &first) || first.type != 0 ||
-        !online::eventGroup(first.value)) return;
-    const U group = first.value;
+    if (!wordGame(h.args,&first) || first.type!=0) return;
+    const U group=first.value;
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+    if (group==online::groupSettings) {
+        // Leave unrelated uses of the last team untouched, including clears.
+        orders::Arg tag{};
+        if (h.count<2 || !wordGame(h.args+sizeof(tag),&tag) || tag.type!=4 ||
+            !Exchange::tagged(tag.value)) return;
+        // Settings are protocol words only. Never pass them to unit lookup.
+        Exchange::Message m{};
+        const U frame=gameFrame(), one=1;
+        const bool consumed=SafeWrite(msg+0x14,&one,sizeof one);
+        if (!consumed || h.count>5) {
+            g_sync.fail("invalid-envelope");
+            Log("online: config-invalid seq=%u frame=%u slot=%u count=%u",
+                g_matchSerial,frame,h.index,h.count);
+            return;
+        }
+        m.data[m.count++]=tag.value;
+        for (U i=2;i<h.count;++i) {
+            orders::Arg a{};
+            if (!wordGame(h.args+i*sizeof(a),&a) || a.type!=4) {
+                g_sync.fail("invalid-argument");
+                return;
+            }
+            m.data[m.count++]=a.value;
+        }
+        if (!g_sync.waiting) return;
+        g_sync.accept(frame,h.index,m);
+        char text[128]{};
+        formatIds(text,sizeof text,m.data,m.count);
+        Log("online: config-recv seq=%u frame=%u slot=%u words=[%s] offers=%05X confirmations=%05X",
+            g_matchSerial,frame,h.index,text,g_sync.received,g_sync.confirmed);
+        return;
+    }
+#endif
+    if (!g_ready || !online::eventGroup(group)) return;
+    Slot& s=g_slots[h.index];
+    if (!s.active || !online::current(readGame,s.match)) return;
     U ids[sel::limit]{};
     U count = 0;
     bool valid = true;
@@ -1673,6 +2077,12 @@ static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) 
     formatIds(text, sizeof text, ids, count);
     Log("online: dispatch seq=%u frame=%u slot=%u group=%u count=%u ids=[%s]",
         g_matchSerial, gameFrame(), h.index, group, count, text);
+#ifdef RA3_ONLINE_BETA
+    U signature=0;
+    for (U i=0;i<count;++i) signature=signature*16777619u+ids[i];
+    Log("online: payload seq=%u frame=%u slot=%u group=%u count=%u trace=%08X",
+        g_matchSerial,gameFrame(),h.index,group,count,signature);
+#endif
     applyEvent(s, group, ids, count, gameFrame());
 }
 
