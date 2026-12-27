@@ -166,7 +166,7 @@ UI 扩展或带有 UI 桥的插件有不同的能力：
 - 0.4 独立测试包：`RA3-ChatProbe-20261227-hotkey-v04.zip`（本地 `C:\Users\Cartan\Documents\ra3aicp\` 下另有解压目录）。
 - ZIP SHA-256：`07F2825E4EE86428C4F0E2807385785848B8627F688B20FD067DA9C2DFDD96C2`。
 - 测试包内包含 `chat_probe.dll`、`chat_probe_injector.exe`、README、源码和 SHA256SUMS。
-- 0.4 探针源码没有复制进本仓库；本文档只记录结果和设计结论。
+- 0.4 探针源码保存在本仓库 `chat-probe/`，构建与使用说明见 [chat-probe/README.md](chat-probe/README.md)。
 
 ## 仍未解决
 
