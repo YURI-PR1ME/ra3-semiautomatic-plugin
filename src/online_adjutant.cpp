@@ -5,6 +5,9 @@
 #include "version.h"
 #include "orders.h"
 #include "orders_build.h"
+#ifdef RA3_ONLINE_RECEIVER
+#include "online_room_sync.h"
+#endif
 #include "online_beta.h"
 #ifdef RA3_ONLINE_BETA
 #include "online_sync.h"
@@ -302,7 +305,12 @@ static void resetMatchState() {
 }
 
 // ------------------------------------------------------------------- panel
+#ifdef RA3_ONLINE_RECEIVER
+static const int PANEL_W = roomsync::kPanelWidth;
+static const int PANEL_H = roomsync::kPanelHeight;
+#else
 static const int PANEL_W = 620, PANEL_H = 252;
+#endif
 static volatile LONG g_panelVisible = 1;
 static HWND g_panel = nullptr;
 
@@ -314,6 +322,10 @@ static void panelText(HDC dc, int x, int y, const wchar_t* s, COLORREF color) {
 }
 
 static void drawPanel(HDC dc) {
+#ifdef RA3_ONLINE_RECEIVER
+    roomsync::DrawPanel(dc, PANEL_W, PANEL_H);
+    return;
+#endif
     RECT rc{0, 0, PANEL_W, PANEL_H};
     HBRUSH bg = CreateSolidBrush(RGB(13, 23, 34));
     FillRect(dc, &rc, bg);
@@ -2191,6 +2203,24 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         Log("  control via adjutant_launcher.exe (shared memory)");
         Log("================================================");
         openCtrlBlock();
+#ifdef RA3_ONLINE_RECEIVER
+        if (g_ctrl) {
+            InterlockedExchange(&g_ctrl->build,
+                ra3build::retail ? BUILD_RETAIL : BUILD_STEAM);
+            const auto edition = corona::detect(GetCommandLineW());
+            g_corona = edition == corona::Edition::Corona;
+            InterlockedExchange(&g_ctrl->env,
+                g_corona ? ENV_CORONA : ENV_STOCK);
+            Log("online: receiver mode env=%s build=%s",
+                g_corona ? "corona-3.259" : "stock-1.12", ra3build::tag);
+            roomsync::Start(g_ctrl, hModule);
+            InterlockedExchange(&g_ctrl->installed, 1);
+            HANDLE panel = CreateThread(nullptr, 0, panelThread, nullptr, 0,
+                                        nullptr);
+            if (panel) CloseHandle(panel);
+        }
+#endif
+#ifndef RA3_ONLINE_RECEIVER
         if (g_ctrl) {
             InterlockedExchange(&g_ctrl->build,
                 ra3build::retail ? BUILD_RETAIL : BUILD_STEAM);
@@ -2231,6 +2261,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             HANDLE panel = CreateThread(nullptr, 0, panelThread, nullptr, 0, nullptr);
             if (panel) CloseHandle(panel);
         }
+#endif
     } else if (reason == DLL_PROCESS_DETACH) {
         closeCtrlBlock();
         if (g_log != INVALID_HANDLE_VALUE) {

@@ -1,5 +1,9 @@
 # RA3 副官 2.7.1 · 单文件启动器 · 战网客户端共存测试
 
+> [联机设置码接收器测试](online-receiver.md) · `2.9.0-online-receiver-0.1` · 控制版本 45。
+> `-OnlineReceiver` 构建不含 AI 行为的接收器测试版；进入准备房间后自动发送本机设置码，用 UTF-16 内存扫描接受其他玩家配置，面板显示测试结果。
+> 实机验证与交接：[online-receiver-handoff.md](online-receiver-handoff.md)。
+
 > [联机副官 Beta3 双人预设测试](online-beta3-preset.md) · `2.8.0-online-beta3-preset` · 控制版本 44。
 > `-OnlinePreset` 生成同一份双人测试包，游戏建队前按槽 2 全局困难 102、槽 3 指定残酷 113 创建。开局检查两队归属，保留局内热键同步。
 

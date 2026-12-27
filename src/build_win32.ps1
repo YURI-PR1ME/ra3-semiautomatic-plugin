@@ -7,11 +7,13 @@
 # launcher into build\online-beta2 with independent settings and reports.
 # -OnlinePreset builds the early two-slot experiment into build\online-beta3-preset.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "",
-      [switch]$OnlineAlpha, [switch]$OnlineBeta, [switch]$OnlinePreset)
-if ($OnlinePreset -and ($OnlineAlpha -or $OnlineBeta)) { throw "Select one online build" }
+      [switch]$OnlineAlpha, [switch]$OnlineBeta, [switch]$OnlinePreset,
+      [switch]$OnlineReceiver)
+$onlineModes = @($OnlineAlpha, $OnlineBeta, $OnlinePreset, $OnlineReceiver) |
+    Where-Object { $_ }
+if ($onlineModes.Count -gt 1) { throw "Select one online build" }
 if ($OnlinePreset) { $OnlineBeta=$true }
-if ($OnlineAlpha -and $OnlineBeta) { throw "Select one online build" }
-$isOnline = $OnlineAlpha -or $OnlineBeta
+$isOnline = $OnlineAlpha -or $OnlineBeta -or $OnlineReceiver
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $name = "i686-w64-mingw32-g++.exe"
@@ -26,8 +28,9 @@ $windres = @(
     (Join-Path $CompilerDir "windres.exe")
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $dllSource = if ($isOnline) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
-$out = Join-Path $root $(if ($OnlinePreset) { "build\online-beta3-preset" } elseif ($OnlineBeta) { "build\online-beta2" } elseif ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
+$out = Join-Path $root $(if ($OnlineReceiver) { "build\online-receiver" } elseif ($OnlinePreset) { "build\online-beta3-preset" } elseif ($OnlineBeta) { "build\online-beta2" } elseif ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
 $buildDefine = @()
+if ($OnlineReceiver) { $buildDefine += @("-DRA3_ONLINE_BETA", "-DRA3_ONLINE_RECEIVER") }
 if ($OnlineBeta) { $buildDefine += "-DRA3_ONLINE_BETA" }
 if ($OnlinePreset) { $buildDefine += "-DRA3_ONLINE_PRESET" }
 if ($OnlineAlpha) { $buildDefine += "-DRA3_ONLINE_ALPHA" }
@@ -47,6 +50,7 @@ try {
                "panel_routing_test", "online_policy_test", "entry_hook_test")
     if ($OnlineBeta) { $tests += "online_beta_test" }
     if ($OnlinePreset) { $tests += "online_preset_test" }
+    if ($OnlineReceiver) { $tests += "online_room_protocol_test" }
     $profiles = @(
         @{ Name = "steam";  Define = @(); Game = $GameFile },
         @{ Name = "retail"; Define = @("-DRA3_BUILD_RETAIL=1"); Game = $RetailGameFile }
@@ -72,9 +76,11 @@ try {
     $dllSteam = Join-Path $work "adjutant.dll"
     $dllRetail = Join-Path $work "adjutant_retail.dll"
     $exe = Join-Path $work "adjutant_launcher.exe"
-    & $gxx @flags @buildDefine -shared (Join-Path $PSScriptRoot $dllSource) -o $dllSteam -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
+    $sources = @(Join-Path $PSScriptRoot $dllSource)
+    if ($OnlineReceiver) { $sources += (Join-Path $PSScriptRoot "online_room_sync.cpp") }
+    & $gxx @flags @buildDefine -shared @sources -o $dllSteam -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Steam DLL build failed" }
-    & $gxx @flags @buildDefine -DRA3_BUILD_RETAIL=1 -shared (Join-Path $PSScriptRoot $dllSource) -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
+    & $gxx @flags @buildDefine -DRA3_BUILD_RETAIL=1 -shared @sources -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Retail DLL build failed" }
     $resource = Join-Path $work "embedded_payloads.rc"
     $resourceObject = Join-Path $work "embedded_payloads.o"
@@ -99,7 +105,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     }
     Copy-Item -LiteralPath $exe -Destination $out -Force
     if ($isOnline) {
-        $extras = if ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
+        $extras = if ($OnlineReceiver) { @("online-receiver.md") } elseif ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
         foreach ($extra in $extras) {
             $extraPath = Join-Path $root $extra
             if ($OnlineBeta -and !(Test-Path -LiteralPath $extraPath)) { throw "Missing $extra" }
@@ -123,7 +129,9 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
             if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
         }
     }
-    if ($OnlinePreset) {
+    if ($OnlineReceiver) {
+        Write-Host "Online receiver test single-file 32-bit launcher ready in $out"
+    } elseif ($OnlinePreset) {
         Write-Host "Online beta3 preset single-file 32-bit launcher ready in $out"
     } elseif ($OnlineBeta) {
         Write-Host "Online beta2 single-file 32-bit launcher ready in $out"
@@ -139,7 +147,8 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     foreach ($profile in @("steam", "retail")) {
         foreach ($case in @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                             "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",
-                            "panel_routing_test", "online_policy_test", "entry_hook_test", "online_beta_test", "online_preset_test")) {
+                            "panel_routing_test", "online_policy_test", "entry_hook_test", "online_beta_test", "online_preset_test",
+                            "online_room_protocol_test")) {
             $leaves += "${profile}_${case}.exe"
         }
     }

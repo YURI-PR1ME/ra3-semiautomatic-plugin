@@ -650,9 +650,14 @@ static void RefreshUi() {
             case SETUP_ISOLATION_FAILED: result = corona::message(g_last.issue); break;
         }
     }
+#ifdef RA3_ONLINE_RECEIVER
+    if (ready) result = L"设置码接收器已加载";
+#endif
     wchar_t buf[640] = {};
     const wchar_t* text = nullptr;
-#if defined(RA3_ONLINE_ALPHA) || defined(RA3_ONLINE_BETA)
+#ifdef RA3_ONLINE_RECEIVER
+    const wchar_t* waitPrompt = L"接收器已加载，进入房间后自动发送设置码。";
+#elif defined(RA3_ONLINE_ALPHA) || defined(RA3_ONLINE_BETA)
     const wchar_t* waitPrompt = L"等待开局，请开始一局联机对局。";
 #else
     const wchar_t* waitPrompt = L"等待开局，请开始一局单机遭遇战。";
@@ -660,6 +665,21 @@ static void RefreshUi() {
     switch (link) {
         case Link::Ready: {
             int n = 0;
+#ifdef RA3_ONLINE_RECEIVER
+            n += swprintf(buf + n, 640 - n,
+                          L"已连接  ·  %ls  ·  %ls  ·  设置码接收器已加载\r\n",
+                          BuildName(g_last.build), EnvName(g_last.env));
+            const auto receiverNext = NextSettings(g_last);
+            n += swprintf(buf + n, 640 - n,
+                          L"本机  %ls  ·  %ls  ·  %ls   设置码 %03u\r\n",
+                          receiverNext.enabled ? L"启用" : L"停用",
+                          ModeName(receiverNext.mode),
+                          DifficultyName(receiverNext.difficulty),
+                          receiverNext.code());
+            n += swprintf(buf + n, 640 - n,
+                          L"进入房间后自动发送；面板显示其他玩家配置（测试用）。");
+            break;
+#endif
             n += swprintf(buf + n, 640 - n,
                          L"已连接  ·  %ls  ·  %ls  ·  开局回调已就绪\r\n%ls%ls",
                          BuildName(g_last.build), EnvName(g_last.env),
@@ -884,7 +904,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-#ifdef RA3_ONLINE_BETA
+#ifdef RA3_ONLINE_RECEIVER
+    L"RA3 联机设置码接收器 " ADJUTANT_VERSION_WIDE L" · 测试",
+#elif defined(RA3_ONLINE_BETA)
     L"RA3 联机副官 " ADJUTANT_VERSION_WIDE L" · Steam / 分发版",
 #elif defined(RA3_ONLINE_ALPHA)
     L"RA3 联机副官 " ADJUTANT_VERSION_WIDE
@@ -901,7 +923,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     g_status = CreateWindowExW(0, L"STATIC", L"",
                                WS_CHILD | WS_VISIBLE | SS_LEFT,
                                16, 12, 460, 110, hwnd, (HMENU)100, inst, nullptr);
-    g_btnInject  = CreateWindowExW(0, L"BUTTON", L"① 加载副官",
+    g_btnInject  = CreateWindowExW(0, L"BUTTON",
+#ifdef RA3_ONLINE_RECEIVER
+                                   L"① 加载接收器",
+#else
+                                   L"① 加载副官",
+#endif
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    16, 128, 120, 34, hwnd, (HMENU)1, inst, nullptr);
 #ifdef RA3_ONLINE_PRESET
@@ -914,13 +941,28 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     CreateWindowExW(0,L"STATIC",L"预设 2      游戏槽位 3         指定托管  ·  残酷        113",
         WS_CHILD | WS_VISIBLE | SS_LEFT,16,215,455,26,hwnd,(HMENU)103,inst,nullptr);
 #else
-    g_btnAttach  = CreateWindowExW(0, L"BUTTON", L"② 下局启用",
+    g_btnAttach  = CreateWindowExW(0, L"BUTTON",
+#ifdef RA3_ONLINE_RECEIVER
+                                   L"② 启用设置码",
+#else
+                                   L"② 下局启用",
+#endif
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    146, 128, 130, 34, hwnd, (HMENU)2, inst, nullptr);
-    g_btnDetach  = CreateWindowExW(0, L"BUTTON", L"③ 下局停用",
+    g_btnDetach  = CreateWindowExW(0, L"BUTTON",
+#ifdef RA3_ONLINE_RECEIVER
+                                   L"③ 停用设置码",
+#else
+                                   L"③ 下局停用",
+#endif
                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                    286, 128, 130, 34, hwnd, (HMENU)3, inst, nullptr);
-    CreateWindowExW(0, L"STATIC", L"副官难度（下一局）：",
+    CreateWindowExW(0, L"STATIC",
+#ifdef RA3_ONLINE_RECEIVER
+                    L"设置难度：",
+#else
+                    L"副官难度（下一局）：",
+#endif
                     WS_CHILD | WS_VISIBLE | SS_LEFT,
                     16, 178, 160, 22, hwnd, (HMENU)102, inst, nullptr);
     g_combo = CreateWindowExW(0, L"COMBOBOX", nullptr,
@@ -939,7 +981,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     g_btnPause = CreateWindowExW(0, L"BUTTON", L"④ 暂停 AI（本局）",
                                  WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                                  16, 214, 180, 34, hwnd, (HMENU)6, inst, nullptr);
-    CreateWindowExW(0,L"STATIC",L"下局模式",WS_CHILD | WS_VISIBLE | SS_LEFT,
+    CreateWindowExW(0,L"STATIC",
+#ifdef RA3_ONLINE_RECEIVER
+                    L"设置模式",
+#else
+                    L"下局模式",
+#endif
+                    WS_CHILD | WS_VISIBLE | SS_LEFT,
                     212,222,76,24,hwnd,(HMENU)103,inst,nullptr);
     g_mode=CreateWindowExW(0,L"COMBOBOX",nullptr,
                           WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -961,8 +1009,17 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     ShowWindow(GetDlgItem(hwnd, 103), SW_HIDE);
     ShowWindow(g_mode, SW_HIDE);
 #endif
+#ifdef RA3_ONLINE_RECEIVER
+    ShowWindow(g_btnPause, SW_HIDE);
+#endif
     CreateWindowExW(0, L"STATIC",
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_ONLINE_RECEIVER
+                    L"双方加载同一份接收器测试版，并进入同一个准备房间。\r\n"
+                    L"上方设置本机启用、模式和难度，进入房间后自动发送设置码。\r\n"
+                    L"面板显示已接受的其他玩家配置；此列表仅用于测试。\r\n"
+                    L"本构建不创建 AI、不接管单位。离开后重新进入会重新发送。\r\n"
+                    L"保留启动器旁的 online_receiver.log 和双方游戏日志。",
+#elif defined(RA3_ONLINE_PRESET)
                     L"双方在主菜单加载同一份预设版，进入双人测试房。\r\n"
                     L"开局按游戏槽位自动分配，面板显示你的实际槽位。\r\n"
                     L"等队伍就绪后，再选择己方兵营或单位。\r\n"

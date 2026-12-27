@@ -2,7 +2,10 @@
 
 // User-visible release version. The launcher title, game panel and DLL log
 // all use these values, so one edit keeps the single-file release in sync.
-#if defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_RECEIVER)
+#define ADJUTANT_VERSION "2.9.0-online-receiver-0.1"
+#define ADJUTANT_VERSION_WIDE L"2.9.0-online-receiver-0.1"
+#elif defined(RA3_ONLINE_PRESET)
 #define ADJUTANT_VERSION "2.8.0-online-beta3-preset"
 #define ADJUTANT_VERSION_WIDE L"2.8.0-online-beta3-preset"
 #elif defined(RA3_ONLINE_BETA)
