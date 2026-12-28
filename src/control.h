@@ -15,7 +15,9 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
-#if defined(RA3_ONLINE_TIMING)
+#if defined(RA3_ONLINE_MERGE)
+    STATUS_VERSION = 48,
+#elif defined(RA3_ONLINE_TIMING)
     STATUS_VERSION = 46,
 #elif defined(RA3_ONLINE_RECEIVER)
     STATUS_VERSION = 45,
@@ -32,7 +34,7 @@ enum : LONG {
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
     SETUP_SYNC, SETUP_SYNC_FAILED,
     SETUP_PRESET_SKIPPED, SETUP_CHECK_TEAMS, SETUP_TEAMS_MISSING,
-    SETUP_TIMING_WAIT, SETUP_TIMING_SKIPPED
+    SETUP_TIMING_WAIT, SETUP_TIMING_SKIPPED, SETUP_MERGE_SKIPPED
 };
 
 // Runtime environment detected by the DLL from the game's command line.
@@ -68,9 +70,33 @@ struct CtrlBlock {
     volatile LONG nextMode, curMode, env, build;         // +0x40 .. +0x4C
 #ifdef RA3_ONLINE_TIMING
     volatile LONG timingPlan, timingCurrent;
+#elif defined(RA3_ONLINE_MERGE)
+    // Optional UTF-8 fallback, local to this game process. Only the launcher
+    // and room worker touch this mailbox, never the simulation thread.
+    volatile LONG nameBusy;
+    char fallbackName[52];
 #endif
 };
-#ifdef RA3_ONLINE_TIMING
+#ifdef RA3_ONLINE_MERGE
+static_assert(sizeof(CtrlBlock)==136, "incompatible merge controller layout");
+static inline bool SetFallbackName(CtrlBlock* b,DWORD pid,const char* text) {
+    if (!b || b->magic!=CTRL_MAGIC || b->version!=STATUS_VERSION || !pid ||
+        b->process!=LONG(pid) || b->installed!=1 || !text || std::strlen(text)>48 ||
+        InterlockedCompareExchange(&b->nameBusy,1,0)!=0) return false;
+    std::memset(b->fallbackName,0,sizeof b->fallbackName);
+    std::memcpy(b->fallbackName,text,std::strlen(text));
+    InterlockedExchange(&b->nameBusy,0);
+    return true;
+}
+static inline bool ReadFallbackName(CtrlBlock* b,char (&out)[52]) {
+    if (!b || b->magic!=CTRL_MAGIC || b->version!=STATUS_VERSION ||
+        InterlockedCompareExchange(&b->nameBusy,1,0)!=0) return false;
+    std::memcpy(out,b->fallbackName,sizeof out);
+    InterlockedExchange(&b->nameBusy,0);
+    out[51]=0;
+    return true;
+}
+#elif defined(RA3_ONLINE_TIMING)
 static_assert(sizeof(CtrlBlock) == 88, "incompatible timing controller layout");
 #else
 static_assert(sizeof(CtrlBlock) == 80, "incompatible controller layout");

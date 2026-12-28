@@ -7,13 +7,15 @@
 # launcher into build\online-beta2 with independent settings and reports.
 # -OnlinePreset builds the early two-slot experiment into build\online-beta3-preset.
 # -OnlineTiming uses the preset pair and selects a creation phase for each game.
+# -OnlineMerge exchanges profiles in the room and binds them before TeamSetup.
 param([string]$CompilerDir = "", [string]$GameFile = "", [string]$RetailGameFile = "",
       [switch]$OnlineAlpha, [switch]$OnlineBeta, [switch]$OnlinePreset,
-      [switch]$OnlineReceiver, [switch]$OnlineTiming)
-$onlineModes = @($OnlineAlpha, $OnlineBeta, $OnlinePreset, $OnlineReceiver, $OnlineTiming) |
+      [switch]$OnlineReceiver, [switch]$OnlineTiming, [switch]$OnlineMerge)
+$onlineModes = @($OnlineAlpha, $OnlineBeta, $OnlinePreset, $OnlineReceiver, $OnlineTiming, $OnlineMerge) |
     Where-Object { $_ }
 if ($onlineModes.Count -gt 1) { throw "Select one online build" }
 if ($OnlineTiming) { $OnlinePreset=$true }
+if ($OnlineMerge) { $OnlineBeta=$true }
 if ($OnlinePreset) { $OnlineBeta=$true }
 $isOnline = $OnlineAlpha -or $OnlineBeta -or $OnlineReceiver
 $ErrorActionPreference = "Stop"
@@ -32,6 +34,10 @@ $windres = @(
 $dllSource = if ($isOnline) { "online_adjutant.cpp" } else { "adjutant_test.cpp" }
 $out = Join-Path $root $(if ($OnlineReceiver) { "build\online-receiver" } elseif ($OnlinePreset) { "build\online-beta3-preset" } elseif ($OnlineBeta) { "build\online-beta2" } elseif ($OnlineAlpha) { "build\online-alpha1b" } else { "build\dist" })
 $buildDefine = @()
+if ($OnlineMerge) {
+    $out = Join-Path $root "build\online-merge1.1"
+    $buildDefine += "-DRA3_ONLINE_MERGE"
+}
 if ($OnlineTiming) {
     $out = Join-Path $root "build\ai-timing"
     $buildDefine += "-DRA3_ONLINE_TIMING"
@@ -57,6 +63,7 @@ try {
     if ($OnlineBeta) { $tests += "online_beta_test" }
     if ($OnlinePreset) { $tests += "online_preset_test" }
     if ($OnlineTiming) { $tests += "online_timing_test" }
+    if ($OnlineMerge) { $tests += @("online_room_protocol_test","online_preset_test","online_merge_test") }
     if ($OnlineReceiver) { $tests += "online_room_protocol_test" }
     $profiles = @(
         @{ Name = "steam";  Define = @(); Game = $GameFile },
@@ -80,11 +87,12 @@ try {
         }
     }
     if ($OnlineBeta) { & (Join-Path $root "tests\online_beta_report_test.ps1") }
+    if ($OnlineMerge) { & (Join-Path $root "tests\online_merge_report_test.ps1") }
     $dllSteam = Join-Path $work "adjutant.dll"
     $dllRetail = Join-Path $work "adjutant_retail.dll"
     $exe = Join-Path $work "adjutant_launcher.exe"
     $sources = @(Join-Path $PSScriptRoot $dllSource)
-    if ($OnlineReceiver) { $sources += (Join-Path $PSScriptRoot "online_room_sync.cpp") }
+    if ($OnlineReceiver -or $OnlineMerge) { $sources += (Join-Path $PSScriptRoot "online_room_sync.cpp") }
     & $gxx @flags @buildDefine -shared @sources -o $dllSteam -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
     if ($LASTEXITCODE -ne 0) { throw "Steam DLL build failed" }
     & $gxx @flags @buildDefine -DRA3_BUILD_RETAIL=1 -shared @sources -o $dllRetail -static-libgcc -static-libstdc++ "-Wl,--subsystem,windows" -lkernel32 -luser32 -lgdi32 "-Wl,--kill-at"
@@ -114,6 +122,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     if ($isOnline) {
         $extras = if ($OnlineReceiver) { @("online-receiver.md") } elseif ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
         if ($OnlineTiming) { $extras = @("ai-timing.md","Compare-OnlineBeta.ps1","Compare-Timing.ps1") }
+        if ($OnlineMerge) { $extras = @("online-merge1.md","Compare-Merge.ps1") }
         foreach ($extra in $extras) {
             $extraPath = Join-Path $root $extra
             if ($OnlineBeta -and !(Test-Path -LiteralPath $extraPath)) { throw "Missing $extra" }
@@ -137,7 +146,9 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
             if (Test-Path -LiteralPath $stalePath) { Remove-Item -LiteralPath $stalePath -Force }
         }
     }
-    if ($OnlineReceiver) {
+    if ($OnlineMerge) {
+        Write-Host "Online merge 1.1 single-file launcher ready in $out"
+    } elseif ($OnlineReceiver) {
         Write-Host "Online receiver test single-file 32-bit launcher ready in $out"
     } elseif ($OnlineTiming) {
         Write-Host "AI timing test launcher ready in $out"
@@ -158,7 +169,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
         foreach ($case in @("corona_test", "selection_test", "handoff_test", "delegation_test", "orders_test",
                             "tactics_test", "orders_win32_test", "hotkeys_win32_test", "panel_win32_test",
                             "panel_routing_test", "online_policy_test", "entry_hook_test", "online_beta_test", "online_preset_test",
-                            "online_room_protocol_test", "online_timing_test")) {
+                            "online_room_protocol_test", "online_timing_test", "online_merge_test")) {
             $leaves += "${profile}_${case}.exe"
         }
     }

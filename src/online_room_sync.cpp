@@ -3,7 +3,7 @@
 // The module runs in the game process next to the online adjutant. It reads
 // the launcher's existing next-match settings from the shared control block,
 // sends the resulting three-digit code on room chat when the local player
-// enters a room, and reads other players' ADJ1 messages through a UTF-16
+// enters a room, and reads ADJ1 (receiver) or ADJ2 (merge) via a UTF-16
 // memory scan. No AI object is created or controlled here.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -39,7 +39,11 @@ constexpr ULONGLONG kConfigPollMs = 500;
 constexpr ULONGLONG kRoomAbsentMs = 1500;
 constexpr ULONGLONG kSendGapMs = 450;
 constexpr ULONGLONG kSendRetryMs = 1000;
+#ifdef RA3_ONLINE_MERGE
+constexpr ULONGLONG kScanIntervalMs = 1000;
+#else
 constexpr ULONGLONG kScanIntervalMs = 2000;
+#endif
 constexpr ULONGLONG kBaselineDelayMs = 1500;
 constexpr ULONGLONG kHookRetryMs = 5000;
 constexpr size_t kChunkBytes = 64 * 1024;
@@ -431,14 +435,22 @@ bool InitializeSettings() {
     {
         std::lock_guard<std::mutex> lock(g_stateLock);
         g_playerId = id;
+#ifdef RA3_ONLINE_MERGE
+        g_nickname.clear();
+#else
         g_nickname = MakeNickname(id);
+#endif
         g_configCode = code;
         g_configVersion = version;
         g_settingsReady = true;
         SaveIdentityLocked();
     }
+#ifdef RA3_ONLINE_MERGE
+    Logf("SETTINGS config=%s version=%u",code.c_str(),version);
+#else
     Logf("SETTINGS player=%s nickname=\"%s\" config=%s version=%u",
          id.c_str(), MakeNickname(id).c_str(), code.c_str(), version);
+#endif
     return true;
 }
 
@@ -459,6 +471,7 @@ bool PollConfig(ULONGLONG now) {
         g_configCode = code;
         if (!g_configVersion) g_configVersion = 1;
         else ++g_configVersion;
+        if (!g_configVersion) g_configVersion=1;
         version = g_configVersion;
         SaveIdentityLocked();
     }
@@ -919,8 +932,14 @@ void RefreshHotRegions() {
     if (g_hot.empty()) Logf("ERROR SCAN no hot region");
 }
 
+#ifdef RA3_ONLINE_MERGE
+#include "online_merge_room.inl"
+using RoomPacket=merge1::Packet;
+#else
+using RoomPacket=roomproto::DecodedMessage;
+#endif
 bool ParseMessageAt(uintptr_t address, const RegionInfo& region,
-                    roomproto::DecodedMessage* out, std::string* wire) {
+                    RoomPacket* out, std::string* wire) {
     if (!out || !wire || address < region.base) return false;
     const size_t offset = (size_t)(address - region.base);
     if (offset >= region.size) return false;
@@ -934,10 +953,14 @@ bool ParseMessageAt(uintptr_t address, const RegionInfo& region,
                            availableChars * sizeof(wchar_t), &got) ||
         got < 32 * sizeof(wchar_t)) return false;
     const size_t chars = (size_t)got / sizeof(wchar_t);
+#ifdef RA3_ONLINE_MERGE
+    return merge1::decode(wide,chars,*out,*wire);
+#else
     roomproto::DecodedMessage decoded;
     if (!roomproto::DecodeWideMessage(wide, chars, &decoded, wire)) return false;
     *out = decoded;
     return true;
+#endif
 }
 
 bool AcceptConfig(const roomproto::DecodedMessage& message) {
@@ -996,11 +1019,15 @@ bool AcceptConfig(const roomproto::DecodedMessage& message) {
 }
 
 bool ProcessOccurrence(uintptr_t address, const RegionInfo& region,
-                       bool baseline) {
-    roomproto::DecodedMessage message;
+                       bool baseline,uint32_t generation) {
+    RoomPacket message;
     std::string wire;
     if (!ParseMessageAt(address, region, &message, &wire)) return false;
+#ifdef RA3_ONLINE_MERGE
+    if (message.player.id==g_workerPlayerId) return false;
+#else
     if (message.playerId == g_workerPlayerId) return false;
+#endif
     if (baseline) {
         g_sessionBaseline[address] = wire;
         return true;
@@ -1008,6 +1035,14 @@ bool ProcessOccurrence(uintptr_t address, const RegionInfo& region,
     auto baseIt = g_sessionBaseline.find(address);
     if (baseIt != g_sessionBaseline.end() && baseIt->second == wire) return true;
     if (!g_sessionProcessed.insert(wire).second) return true;
+#ifdef RA3_ONLINE_MERGE
+    std::lock_guard<std::mutex> lock(g_stateLock);
+    if (!g_roomActive.load() || generation!=g_visit.generation || generation!=g_roomGeneration.load()) return true;
+    const bool ok=g_visit.receive(message,GetTickCount64());
+    Logf("RX kind=%c code=%s version=%u tag=%s accepted=%d",message.kind,message.player.code.c_str(),
+         message.player.version,message.tag.c_str(),int(ok));
+    ReportVotes();
+#else
     if (message.kind == 'H') {
         g_sessionHello.insert(wire);
         g_responsePending.store(true);
@@ -1016,6 +1051,7 @@ bool ProcessOccurrence(uintptr_t address, const RegionInfo& region,
     } else if (message.kind == 'C') {
         AcceptConfig(message);
     }
+#endif
     return true;
 }
 
@@ -1049,7 +1085,11 @@ bool ScanRegions(bool baseline, uint32_t generation) {
             for (size_t i = 0; i < scanLimit; i += 2) {
                 if (buffer[i] != 'A' || buffer[i + 1] != 0) continue;
                 bool match = true;
+#ifdef RA3_ONLINE_MERGE
+                static const char prefix[] = "ADJ2|";
+#else
                 static const char prefix[] = "ADJ1|";
+#endif
                 for (size_t j = 1; j < sizeof(prefix) - 1; ++j) {
                     if (buffer[i + j * 2] != (unsigned char)prefix[j] ||
                         buffer[i + j * 2 + 1] != 0) {
@@ -1060,7 +1100,7 @@ bool ScanRegions(bool baseline, uint32_t generation) {
                 if (!match) continue;
                 const uintptr_t address =
                     region.base + offset - carry + i;
-                ProcessOccurrence(address, region, baseline);
+                ProcessOccurrence(address, region, baseline, generation);
             }
             const size_t keep = std::min(kOverlapBytes, total);
             if (keep) std::memmove(buffer, buffer + total - keep, keep);
@@ -1206,12 +1246,24 @@ void EnterRoom(ULONGLONG now) {
     g_lastRoomSeen = now;
     g_outbound.clear();
     g_responsePending.store(false);
+#ifdef RA3_ONLINE_MERGE
+    g_roundId = VisitRound();
+#else
     g_roundId = NewRoundId();
+#endif
     {
         std::lock_guard<std::mutex> lock(g_stateLock);
         g_peers.clear();
     }
     const uint32_t generation = g_roomGeneration.load() + 1;
+#ifdef RA3_ONLINE_MERGE
+    {
+        std::lock_guard<std::mutex> lock(g_stateLock);
+        g_visit.start(generation,OwnProfile());
+        if (g_visit.waitingName()) Logf("ROOM receive-only generation=%u reason=waiting-name",generation);
+        ReportVotes();
+    }
+#endif
     g_roomGeneration.store(generation);
     g_roomEnteredAt.store(GetTickCount64());
     g_roomActive.store(true);
@@ -1231,6 +1283,11 @@ void LeaveRoom() {
     g_lastRoomSeen = 0;
     {
         std::lock_guard<std::mutex> lock(g_stateLock);
+#ifdef RA3_ONLINE_MERGE
+        g_visit.close(GetTickCount64());
+        Logf("ROOM retain generation=%u confirmed=%d used=%d",g_visit.generation,
+             int(g_visit.complete()),int(g_visit.consumed));
+#endif
         g_peers.clear();
     }
     SetStatus(L"等待进入房间/队列");
@@ -1261,7 +1318,15 @@ void UiTick(ULONGLONG now) {
     if (!settings) return;
     if (now >= g_nextConfigPoll) {
         const bool changed = PollConfig(now);
+#ifdef RA3_ONLINE_MERGE
+        if (changed && g_inRoom) {
+            std::lock_guard<std::mutex> lock(g_stateLock);
+            g_visit.update(OwnProfile());
+            ReportVotes();
+        }
+#else
         if (changed && g_inRoom && g_pairQueued) QueueConfig("local-config");
+#endif
         g_nextConfigPoll = now + kConfigPollMs;
     }
     if (now >= g_nextRoomPoll) {
@@ -1270,6 +1335,17 @@ void UiTick(ULONGLONG now) {
     }
     if (!g_inRoom || !g_chatAvailable) return;
     const uint32_t generation = g_roomGeneration.load();
+#ifdef RA3_ONLINE_MERGE
+    {
+        std::lock_guard<std::mutex> lock(g_stateLock);
+        if (g_visit.waitingName() && !g_nickname.empty() && !g_visit.consumed && g_visit.error.empty()) {
+            g_visit.attach(OwnProfile());
+            Logf("ROOM local-profile generation=%u in-room=1",generation);
+            ReportVotes();
+        }
+    }
+    if (g_baselineGeneration.load()==generation) MergeSend(now);
+#else
     if (g_baselineGeneration.load() == generation && !g_pairQueued) {
         if (QueueHello("room-entry") && QueueConfig("room-entry")) {
             g_pairQueued = true;
@@ -1280,13 +1356,18 @@ void UiTick(ULONGLONG now) {
         QueueConfig("peer-hello");
     }
     PumpQueue(now);
+#endif
 }
 
 // ---------------------------------------------------------------- worker
 DWORD WINAPI WorkerThread(LPVOID) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     if (!OpenLog()) return 0;
+#ifdef RA3_ONLINE_MERGE
+    Logf("BEGIN merge=1.1 wire=ADJ2 pid=%lu build=%s",
+#else
     Logf("BEGIN online_receiver=0.1 pid=%lu build=%s",
+#endif
          (unsigned long)GetCurrentProcessId(), ra3build::tag);
     SetStatus(L"正在初始化");
     if (ra3build::retail) {
@@ -1323,9 +1404,19 @@ DWORD WINAPI WorkerThread(LPVOID) {
     ULONGLONG baselineAt = 0;
     uint32_t localGeneration = 0;
     bool hadSession = false;
+#ifdef RA3_ONLINE_MERGE
+    ULONGLONG nextName=0;
+#endif
     for (;;) {
         if (g_stop.load()) break;
         const ULONGLONG now = GetTickCount64();
+#ifdef RA3_ONLINE_MERGE
+        if (now>=nextName) {
+            RefreshMergeName();
+            std::lock_guard<std::mutex> lock(g_stateLock);
+            nextName=now+(g_mergeSource.find("battlenet")==0?30000:1500);
+        }
+#endif
         if (now >= nextPost && InterlockedCompareExchange(&g_uiEnabled, 0, 0)) {
             if (!g_gameWindow || !IsWindow(g_gameWindow)) {
                 InterlockedExchange(&g_uiEnabled, 0);
@@ -1423,6 +1514,22 @@ void Stop() {
     g_stop.store(true);
 }
 
+#ifdef RA3_ONLINE_MERGE
+bool ShowRoom() {
+    std::lock_guard<std::mutex> lock(g_stateLock);
+    return !g_visit.consumed && (g_roomActive.load() || !g_ctrl || !g_ctrl->tick);
+}
+const char* Consume(merge1::Snapshot& snapshot) {
+    std::string code;
+    CurrentCode(&code);
+    std::lock_guard<std::mutex> lock(g_stateLock);
+    const auto reason=g_visit.take(GetTickCount64(),code,snapshot);
+    Logf("ROOM consume generation=%u tag=%s players=%u closed=%d result=%s",g_visit.generation,
+        g_visit.tag.c_str(),unsigned(g_visit.people.size()),int(g_visit.closedAt!=0),reason?reason:"ok");
+    return reason;
+}
+#endif
+
 void DrawPanel(HDC dc, int width, int height) {
     (void)width;
     (void)height;
@@ -1444,8 +1551,19 @@ void DrawPanel(HDC dc, int width, int height) {
     std::wstring localNick;
     uint32_t localVersion = 0;
     std::vector<DrawPeer> peers;
+#ifdef RA3_ONLINE_MERGE
+    merge1::Visit current;
+    bool pendingName=false;
+    std::wstring nameSource;
+#endif
     {
         std::lock_guard<std::mutex> lock(g_stateLock);
+#ifdef RA3_ONLINE_MERGE
+        current=g_visit;
+        pendingName=g_waitingNameLogged && g_nickname.empty();
+        nameSource=g_mergeSource=="launcher"?L"启动器备用":g_mergeSource=="file"?L"文件备用":
+                   g_nickname.empty()?L"":L"战网自动";
+#endif
         status = g_status;
         localCode = Utf8ToWide(g_configCode);
         localNick = Utf8ToWide(g_nickname);
@@ -1462,6 +1580,35 @@ void DrawPanel(HDC dc, int width, int height) {
     if (localCode.empty()) localCode = L"-";
     if (localNick.empty()) localNick = L"-";
     wchar_t line[512]{};
+#ifdef RA3_ONLINE_MERGE
+    const auto& v=current;
+    const bool done=v.complete() && !v.closedAt;
+    const wchar_t* phase=!v.error.empty()?L"配置冲突，请全员退出并重新进房":
+        pendingName ? L"等待本机昵称，暂不发码。可在启动器填写备用游戏昵称并应用。":
+        !v.generation || v.closedAt ? status.c_str():
+        done ? L"已确认，请先核对人数和校验码":
+        v.people.size()<2 ? L"等待其他玩家设置":L"正在核对配置，请勿开局";
+    PanelLine(dc,14,8,L"联机副官  ·  合并测试 1.1      准备房设置",RGB(136,206,255));
+    PanelLine(dc,14,34,phase,done?RGB(138,235,183):RGB(255,209,129));
+    swprintf(line,512,L"本机  %ls     %ls   v%u    %ls",localNick.c_str(),localCode.c_str(),localVersion,nameSource.c_str());
+    PanelLine(dc,14,60,line,RGB(220,230,240));
+    if (v.generation && !v.closedAt) {
+        swprintf(line,512,L"共 %u 人    确认 %u    就绪 %u    校验码 %ls",unsigned(v.people.size()),
+            unsigned(v.count(v.ack)+v.ackSent),unsigned(v.count(v.ready)+v.readySent),Utf8ToWide(v.tag).c_str());
+        if (v.waitingName()) swprintf(line,512,L"已收到 %u 人的设置，获得本机昵称后自动发码",unsigned(v.people.size()));
+        PanelLine(dc,14,86,line,RGB(163,202,230));
+        int y=112;
+        for (const auto& pair:v.people) {
+            if (pair.first==v.self) continue;
+            if (y>=254) { PanelLine(dc,14,y,L"更多玩家已计入总人数",RGB(160,184,214)); break; }
+            const auto& p=pair.second;
+            swprintf(line,512,L"%ls    %ls  v%u     %ls",Utf8ToWide(p.name).c_str(),Utf8ToWide(p.code).c_str(),
+                unsigned(p.version),v.seen(v.ready,p.id)?L"就绪":v.seen(v.ack,p.id)?L"已核对":L"等待确认");
+            PanelLine(dc,16,y,line,RGB(213,225,242)); y+=23;
+        }
+    }
+    PanelLine(dc,14,kPanelHeight-27,L"仅限全员同版的私人房间。各端均显示已确认且人数和校验码一致后开局。",RGB(255,209,129));
+#else
     PanelLine(dc, 14, 8, L"联机设置码接收器 · 测试显示", RGB(136, 206, 255));
     PanelLine(dc, 14, 34, status.c_str(), RGB(255, 209, 129));
     swprintf(line, 512, L"本机  %ls   设置码 %ls   v%u",
@@ -1491,6 +1638,7 @@ void DrawPanel(HDC dc, int width, int height) {
     PanelLine(dc, 14, kPanelHeight - 32,
               L"此列表仅用于测试，正式版可折叠或移除。",
               RGB(138, 235, 183));
+#endif
     SelectObject(dc, oldFont);
     DeleteObject(font);
 }

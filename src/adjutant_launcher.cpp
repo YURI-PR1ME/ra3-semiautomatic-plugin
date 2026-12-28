@@ -112,9 +112,35 @@ static HWND g_btnAttach = nullptr;
 static HWND g_btnDetach = nullptr;
 static HWND g_btnPanel = nullptr;
 static HWND g_btnPause = nullptr;
-static HWND g_mode = nullptr;
-static HWND g_combo = nullptr;
 static DWORD g_pid = 0;
+static HWND g_mode = nullptr;
+#ifdef RA3_ONLINE_MERGE
+static HWND g_nameEdit=nullptr, g_nameButton=nullptr;
+static char g_nameValue[52]{};
+static bool WriteNameFromUi(CtrlBlock* block,DWORD pid,LONG) {
+    return SetFallbackName(block,pid,g_nameValue);
+}
+static void ApplyLocalName(HWND hwnd) {
+    wchar_t text[128]{};
+    const int size=GetWindowTextW(g_nameEdit,text,128);
+    bool ok=size<=48 && (!size || (text[0]>32 && text[size-1]>32));
+    for (int i=0;i<size;++i)
+        if (text[i]<32 || text[i]==127 || text[i]==0xfeff) ok=false;
+    const int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,
+                                        g_nameValue,sizeof g_nameValue,nullptr,nullptr);
+    if (!ok || bytes<1 || bytes>49) {
+        MessageBoxW(hwnd,L"请填写准确的本机游戏昵称，最多 48 个 UTF-8 字节，首尾不留空格。",L"备用昵称",MB_ICONWARNING);
+        return;
+    }
+    if (!WriteCtrl(g_pid,WriteNameFromUi,0)) {
+        MessageBoxW(hwnd,L"昵称未应用，请确认副官已加载再试。",L"备用昵称",MB_ICONWARNING);
+        return;
+    }
+    LogLine("name: session fallback bytes=%d",bytes-1);
+    SetWindowTextW(g_nameButton,L"已应用");
+}
+#endif
+static HWND g_combo = nullptr;
 static bool g_dllLoaded = false;
 static CtrlBlock g_last = {};
 static bool g_multipleGames = false;
@@ -637,9 +663,10 @@ static void RefreshUi() {
     if (ready) {
         switch (g_last.state) {
 #ifdef RA3_ONLINE_BETA
-#ifdef RA3_ONLINE_PRESET
+#if defined(RA3_ONLINE_PRESET) || defined(RA3_ONLINE_MERGE)
             case SETUP_CHECK_TEAMS: result=L"副官已创建，正在检查队伍"; break;
             case SETUP_TEAMS_MISSING: result=L"队伍未就绪，请保留日志"; break;
+            case SETUP_MERGE_SKIPPED: result=L"准备房配置未匹配，已跳过创建"; break;
             case SETUP_PRESET_SKIPPED: result=L"需要参战真人槽位 2 和 3，本局跳过"; break;
 #ifdef RA3_ONLINE_TIMING
             case SETUP_TIMING_WAIT: result=L"等待本局目标帧"; break;
@@ -719,7 +746,11 @@ static void RefreshUi() {
                 n += swprintf(buf+n,640-n,L"\r\n本局    %ls    %ls    本槽 AI %ls",
                     ModeName(g_last.curMode),DifficultyName(g_last.curDifficulty),
                     g_last.queue?L"等待分发":g_last.aiPaused?L"已暂停":L"运行中");
+#ifdef RA3_ONLINE_MERGE
+            n += swprintf(buf+n,640-n,L"\r\n开局前核对准备房面板上的人数、设置码和校验码。");
+#else
             n += swprintf(buf+n,640-n,L"\r\n开局自动交换个人设置，面板显示各槽设置码。");
+#endif
 #else
             if (g_last.tick)
                 n += swprintf(buf + n, 640 - n, L"    队列 %ls",
@@ -788,6 +819,16 @@ static void RefreshUi() {
     }
     SetWindowTextW(g_status, text ? text : buf);
     EnableWindow(g_btnInject, link == Link::NotLoaded);
+#ifdef RA3_ONLINE_MERGE
+    static DWORD nameOwner=0;
+    if (nameOwner!=g_pid) {
+        nameOwner=g_pid;
+        SetWindowTextW(g_nameEdit,L"");
+        SetWindowTextW(g_nameButton,L"应用");
+    }
+    EnableWindow(g_nameEdit,ready);
+    EnableWindow(g_nameButton,ready);
+#endif
 #ifdef RA3_ONLINE_TIMING
     EnableWindow(g_timingChoice,ready);
     EnableWindow(g_advance,ready);
@@ -872,6 +913,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND:
             switch (LOWORD(wp)) {
                 case 1: InjectDll(false); RefreshUi(); return 0;
+#ifdef RA3_ONLINE_MERGE
+                case 31:
+                    if (HIWORD(wp)==EN_CHANGE && g_nameButton) SetWindowTextW(g_nameButton,L"应用");
+                    return 0;
+                case 32:
+                    if (HIWORD(wp)==BN_CLICKED) ApplyLocalName(hwnd);
+                    return 0;
+#endif
 #ifdef RA3_ONLINE_TIMING
                 case 21:
                 case 22: {
@@ -947,7 +996,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     RegisterClassExW(&wc);
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-#ifdef RA3_ONLINE_RECEIVER
+#ifdef RA3_ONLINE_MERGE
+    L"RA3 联机副官 " ADJUTANT_VERSION_WIDE L" · Steam 合并测试",
+#elif defined(RA3_ONLINE_RECEIVER)
     L"RA3 联机设置码接收器 " ADJUTANT_VERSION_WIDE L" · 测试",
 #elif defined(RA3_ONLINE_BETA)
     L"RA3 联机副官 " ADJUTANT_VERSION_WIDE L" · Steam / 分发版",
@@ -1073,8 +1124,24 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
 #ifdef RA3_ONLINE_RECEIVER
     ShowWindow(g_btnPause, SW_HIDE);
 #endif
+#ifdef RA3_ONLINE_MERGE
+    CreateWindowExW(0,L"STATIC",L"备用游戏昵称",WS_CHILD|WS_VISIBLE|SS_LEFT,
+                    16,263,118,24,hwnd,nullptr,inst,nullptr);
+    g_nameEdit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
+                               136,258,206,28,hwnd,(HMENU)31,inst,nullptr);
+    SendMessageW(g_nameEdit,EM_SETLIMITTEXT,100,0);
+    g_nameButton=CreateWindowExW(0,L"BUTTON",L"应用",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,
+                                 350,256,100,32,hwnd,(HMENU)32,inst,nullptr);
+#endif
     CreateWindowExW(0, L"STATIC",
-#ifdef RA3_ONLINE_RECEIVER
+#ifdef RA3_ONLINE_MERGE
+                    L"自动取名失败时填本机昵称并应用，仅本次游戏有效。\r\n"
+                    L"限全员同版的 Steam 私人房。聊天会显示配置消息。\r\n"
+                    L"两端均已确认且人数和校验码一致后开局。\r\n"
+                    L"Z+S 交给副官，Z+A 收回，X+A 暂停或恢复。\r\n"
+                    L"X+S 按模式全部交还或收回。停用只影响本人。\r\n"
+                    L"保留双方的三个日志文件。详见 online-merge1.md。",
+#elif defined(RA3_ONLINE_RECEIVER)
                     L"双方加载同一份接收器测试版，并进入同一个准备房间。\r\n"
                     L"上方设置本机启用、模式和难度，进入房间后自动发送设置码。\r\n"
                     L"面板显示已接受的其他玩家配置；此列表仅用于测试。\r\n"
@@ -1122,7 +1189,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     L"Esc 取消选点。点「自主指挥」解除任务。",
 #endif
                     WS_CHILD | WS_VISIBLE | SS_LEFT,
+#ifdef RA3_ONLINE_MERGE
+                    16, 301, 460, 142, hwnd, (HMENU)101, inst, nullptr);
+#else
                     16, 258, 460, 163, hwnd, (HMENU)101, inst, nullptr);
+#endif
 
     SetTimer(hwnd, 1, 400, nullptr);
     RefreshUi();

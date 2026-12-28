@@ -3,3 +3,12 @@ timing-names.txt
 /build/ai-timing/
 /build/steam/online_timing_test.exe
 /build/retail/online_timing_test.exe
+
+# Local name override and merge test outputs
+adjutant-name.txt
+receiver_identity.ini
+/build/online-merge1/
+/build/online-merge1.1/
+/build/merge-report/
+/build/steam/online_merge_test.exe
+/build/retail/online_merge_test.exe

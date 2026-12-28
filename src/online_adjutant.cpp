@@ -1,17 +1,21 @@
 // Alpha-1b keeps its fixed setup. Beta2 waits for dispatched slot settings
 // and a matching confirmation from every participant before creating any AI.
+// Merge1 consumes the room table before TeamSetup, at the Beta3 creation point.
 #include "control.h"
+#if defined(RA3_ONLINE_PRESET) || defined(RA3_ONLINE_MERGE)
+#define RA3_PRETEAM 1
+#endif
 #include "selection.h"
 #include "version.h"
 #include "orders.h"
 #include "orders_build.h"
-#ifdef RA3_ONLINE_RECEIVER
+#if defined(RA3_ONLINE_RECEIVER) || defined(RA3_ONLINE_MERGE)
 #include "online_room_sync.h"
 #endif
 #include "online_beta.h"
 #ifdef RA3_ONLINE_BETA
 #include "online_sync.h"
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
 #include "online_preset.h"
 #ifdef RA3_ONLINE_TIMING
 #include "online_timing.h"
@@ -119,9 +123,14 @@ static bool pressed(int code) {
 
 // ---------------------------------------------------------------- live state
 static constexpr U kMaxSlots = 20;
+#ifdef RA3_ONLINE_MERGE
+static_assert(kMaxSlots==merge1::limit);
+static merge1::Table g_bound{};
+static std::atomic<const char*> g_skipReason{nullptr};
+#endif
 static constexpr LONG kDifficulty = DIFF_HARD;
 #ifdef RA3_ONLINE_BETA
-#ifndef RA3_ONLINE_PRESET
+#ifndef RA3_PRETEAM
 using Exchange=online::ConfigExchange;
 static_assert(kMaxSlots==Exchange::limit);
 static Exchange g_sync{};
@@ -148,7 +157,7 @@ static constexpr U kTransferLogLimit = 256;
 struct BornPending { U id = 0, object = 0, tries = 0; };
 struct Slot {
     bool active = false, selected = false;
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
     preset::Status teamStatus=preset::Status::Unchecked;
 #endif
     online::Match match{};
@@ -241,7 +250,11 @@ static void publishLocal() {
     g_uiPaused.store(paused);
     g_uiUnits.store(units);
     g_uiBuildings.store(buildings);
+#ifdef RA3_ONLINE_MERGE
+    g_uiMask.store(g_bound.mask);
+#else
     g_uiMask.store(mask);
+#endif
     if (g_ctrl && g_localIndex >= 2 && g_localIndex < kMaxSlots &&
         g_slots[g_localIndex].active) {
         const Slot &s = g_slots[g_localIndex];
@@ -268,8 +281,11 @@ static void clearPanelSnapshot() {
 
 static void resetMatchState() {
     InterlockedExchange(&g_ready,0);
+#ifdef RA3_ONLINE_MERGE
+    g_bound={}; g_skipReason.store(nullptr);
+#endif
 #ifdef RA3_ONLINE_BETA
-#ifndef RA3_ONLINE_PRESET
+#ifndef RA3_PRETEAM
     g_sync={};
     for (auto &player:g_players) player=0;
 #elif defined(RA3_ONLINE_TIMING)
@@ -325,7 +341,7 @@ static void resetMatchState() {
 }
 
 // ------------------------------------------------------------------- panel
-#ifdef RA3_ONLINE_RECEIVER
+#if defined(RA3_ONLINE_RECEIVER) || defined(RA3_ONLINE_MERGE)
 static const int PANEL_W = roomsync::kPanelWidth;
 static const int PANEL_H = roomsync::kPanelHeight;
 #else
@@ -342,6 +358,12 @@ static void panelText(HDC dc, int x, int y, const wchar_t* s, COLORREF color) {
 }
 
 static void drawPanel(HDC dc) {
+#ifdef RA3_ONLINE_MERGE
+    if (roomsync::ShowRoom()) {
+        roomsync::DrawPanel(dc,PANEL_W,PANEL_H);
+        return;
+    }
+#endif
 #ifdef RA3_ONLINE_RECEIVER
     roomsync::DrawPanel(dc, PANEL_W, PANEL_H);
     return;
@@ -382,7 +404,7 @@ static void drawPanel(HDC dc) {
     const LONG mode=live && g_ctrl ? g_ctrl->curMode : next.mode;
     const LONG difficulty=live && g_ctrl ? g_ctrl->curDifficulty : next.difficulty;
     const bool limited=mode==MODE_SELECTED;
-#ifdef RA3_ONLINE_PRESET
+#if defined(RA3_PRETEAM) && !defined(RA3_ONLINE_MERGE)
     if (!live)
         swprintf(line,512,L"%ls  /  联机副官 " ADJUTANT_VERSION_WIDE L"   双人预设",
                  g_corona?L"日冕":ra3build::label);
@@ -392,11 +414,14 @@ static void drawPanel(HDC dc) {
                  g_corona?L"日冕":ra3build::label,ModeName(mode),DifficultyName(difficulty));
     panelText(dc,12,8,line,RGB(136,206,255));
     const wchar_t* phase=
+#ifdef RA3_ONLINE_MERGE
+        state==SETUP_MERGE_SKIPPED ? L"配置校验未通过，本局跳过" :
+#endif
 #ifdef RA3_ONLINE_TIMING
         state==SETUP_TIMING_WAIT ? L"等待目标帧" :
         state==SETUP_TIMING_SKIPPED ? L"时机测试无效，请查看日志" :
 #endif
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
         state==SETUP_PRESET_SKIPPED ? L"需要参战真人槽位 2 和 3，本局跳过" :
         state==SETUP_CHECK_TEAMS ? L"正在检查队伍" :
         state==SETUP_TEAMS_MISSING ? L"队伍未就绪，请保留日志" :
@@ -406,8 +431,8 @@ static void drawPanel(HDC dc) {
         localOff ? L"本槽停用" : live ? L"对局就绪" :
         state==SETUP_FAILED || state==SETUP_ISOLATION_FAILED ? L"启动失败，请检查日志" :
         state==SETUP_STARTED ? L"正在创建" : L"等待开局";
-    if (live) swprintf(line,512,L"%ls    本机槽位 %d    副官槽位 [%ls]",phase,g_uiLocal.load(),slots);
-#ifdef RA3_ONLINE_PRESET
+    if (live || (localOff && mask)) swprintf(line,512,L"%ls    本机槽位 %d    副官槽位 [%ls]",phase,g_uiLocal.load(),slots);
+#ifdef RA3_PRETEAM
     else swprintf(line,512,L"%ls",phase);
 #else
     else swprintf(line,512,L"%ls    下局 %ls    本槽码 %03u",phase,next.enabled?L"启用":L"停用",next.code());
@@ -448,7 +473,13 @@ static void drawPanel(HDC dc) {
     panelText(dc,12,151,limited?
         L"只托管名单内的单位和生产建筑。建筑生产的新单位自动交给副官。":
         L"默认由副官控制。手控生产建筑产出的单位会自动交给玩家。",RGB(163,182,204));
-#ifdef RA3_ONLINE_PRESET
+#if defined(RA3_ONLINE_MERGE)
+    if (const char* why=g_skipReason.load()) {
+        swprintf(line,512,L"未创建    %hs    请全员退出房间并重新确认设置",why);
+    } else {
+        swprintf(line,512,L"建队前按昵称匹配      下局设置码 %03u      房间内自动同步",next.code());
+    }
+#elif defined(RA3_PRETEAM)
 #ifdef RA3_ONLINE_TIMING
     wchar_t activeTime[32]{},nextTime[32]{};
     timing::describe(g_ctrl ? g_ctrl->timingCurrent : -1,activeTime);
@@ -748,7 +779,7 @@ static void pruneBornToControlList(Slot& s) {
     }
 }
 
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
 static void publishControlState(LONG state);
 #ifdef RA3_ONLINE_TIMING
 static void logTimingPlayer(const char* stage,U frame,U index,U player) {
@@ -765,8 +796,16 @@ static void logTimingPlayer(const char* stage,U frame,U index,U player) {
 #endif
 static void checkPresetTeams(U frame) {
     bool ok=true;
-    for (U i=2;i<=3;++i) {
+#ifdef RA3_ONLINE_MERGE
+    const U stop=kMaxSlots;
+#else
+    const U stop=4;
+#endif
+    for (U i=2;i<stop;++i) {
         Slot &slot=g_slots[i];
+#ifdef RA3_ONLINE_MERGE
+        if (!slot.active) continue;
+#endif
         const auto health=preset::check(readGame,slot.match);
 #ifdef RA3_ONLINE_TIMING
         if (frame==g_timing.goal+30)
@@ -786,13 +825,14 @@ static void checkPresetTeams(U frame) {
 #else
     const U deadline=30;
 #endif
-    const LONG state=ok ? SETUP_READY : (frame<deadline ? SETUP_CHECK_TEAMS : SETUP_TEAMS_MISSING);
+    const LONG state=ok ? (g_slots[g_localIndex].active ? SETUP_READY : SETUP_DISABLED) :
+        (frame<deadline ? SETUP_CHECK_TEAMS : SETUP_TEAMS_MISSING);
     if (g_ctrl && g_ctrl->state!=state) publishControlState(state);
 }
 #endif
 
 static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
     if (frame) checkPresetTeams(frame);
 #endif
     const char* action = s.selected && group==online::groupReserve ? "recall" :
@@ -1091,7 +1131,7 @@ static VOID CALLBACK onInputTimer(HWND, UINT, UINT_PTR, DWORD) {
 
 static bool injectEvent(U group, const U* ids, U count) {
     const char *failLabel="inject-fail";
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     if (group==online::groupSettings) failLabel="config-send-fail";
 #endif
     U queue = 0;
@@ -1116,7 +1156,7 @@ static bool injectEvent(U group, const U* ids, U count) {
     char text[256]{};
     formatIds(text, sizeof text, ids, count);
     const char *label="inject";
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     if (group==online::groupSettings) label="config-send";
 #endif
     Log("online: %s seq=%u frame=%u slot=%u index=%u group=%u count=%u ids=[%s]",
@@ -1237,7 +1277,7 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
         }
     }
 #endif
-#ifndef RA3_ONLINE_PRESET
+#ifndef RA3_PRETEAM
     if (g_sync.waiting) {
         const U now=gameFrame();
         if (now && now!=g_lastTickFrame) {
@@ -1252,7 +1292,7 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
     const U frame = gameFrame();
     if (!frame || frame == g_lastTickFrame) return;
     g_lastTickFrame = frame;
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
 #ifdef RA3_ONLINE_TIMING
     if (g_timing.sample(frame) || frame%30==0 || g_ctrl->state==SETUP_CHECK_TEAMS)
 #else
@@ -1770,6 +1810,14 @@ static void rejectMatch(corona::Reason reason, const char* where) {
 
 static void createPlayers(const U* targets);
 
+#ifdef RA3_ONLINE_MERGE
+static void skipMerge(const char* reason) {
+    g_skipReason.store(reason);
+    Log("online: merge-skip seq=%u reason=%s",g_matchSerial,reason);
+    publishControlState(SETUP_MERGE_SKIPPED);
+}
+#endif
+
 static void StartMatch() {
     if (!g_ctrl || g_ctrl->magic != CTRL_MAGIC ||
         g_ctrl->version != STATUS_VERSION ||
@@ -1778,7 +1826,13 @@ static void StartMatch() {
     resetMatchState();
     InterlockedExchange(&g_ctrl->issue, corona::Ok);
     g_matchSerial = U(InterlockedIncrement(&g_ctrl->tick));
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#ifdef RA3_ONLINE_MERGE
+    merge1::Snapshot snapshot;
+    const auto consumeIssue=roomsync::Consume(snapshot);
+    Log("online: merge-begin seq=%u env=%s",g_matchSerial,g_corona?"corona-3.259":"stock-1.12");
+    if (consumeIssue) { skipMerge(consumeIssue); return; }
+#endif
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     const OnlineSettings cfg=NextSettings(*g_ctrl);
     if (!cfg.valid()) {
         Log("online: config-invalid seq=%u",g_matchSerial);
@@ -1796,8 +1850,9 @@ static void StartMatch() {
     }
     g_localPlayer = local;
     g_localIndex = localIndex;
+#ifndef RA3_ONLINE_MERGE
 #ifdef RA3_ONLINE_BETA
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_PRETEAM
     const OnlineSettings cfg=preset::settings(localIndex);
 #endif
     InterlockedExchange(&g_ctrl->curMode,cfg.mode);
@@ -1813,6 +1868,7 @@ static void StartMatch() {
     InterlockedExchange(&g_ctrl->curDifficulty, kDifficulty);
     Log("online: match-begin seq=%u env=%s mode=full difficulty=hard",
         g_matchSerial, g_corona ? "corona-3.259" : "stock-1.12");
+#endif
 #endif
     U aiMap = 0;
     if (!aiManagerLookupReady(aiMap)) {
@@ -1870,6 +1926,28 @@ static void StartMatch() {
         if (n < 0 || size_t(n) >= sizeof slotList - used) break;
         used += size_t(n);
     }
+#ifdef RA3_ONLINE_MERGE
+    std::vector<merge1::Seat> seats;
+    for (U i=2;i<kMaxSlots;++i) if (targets[i]) {
+        std::wstring nick;
+        if (!merge1::readName(readGame,targets[i],i,nick)) {
+            Log("online: merge-name-error seq=%u slot=%u",g_matchSerial,i);
+            skipMerge("name-unavailable"); return;
+        }
+        seats.push_back({i,nick});
+    }
+    if (const char* reason=merge1::bindTable(snapshot,seats,localIndex,g_bound)) {
+        Log("online: merge-roster seq=%u local=%u slots=[%s] profiles=%u tag=%s",
+            g_matchSerial,localIndex,slotList,unsigned(snapshot.players.size()),snapshot.tag.c_str());
+        skipMerge(reason); return;
+    }
+    const auto cfg=g_bound.cfg[localIndex];
+    InterlockedExchange(&g_ctrl->curMode,cfg.mode);
+    InterlockedExchange(&g_ctrl->curDifficulty,cfg.difficulty);
+    Log("online: match-begin seq=%u env=%s enabled=%ld mode=%s difficulty=%ld code=%03u",
+        g_matchSerial,g_corona?"corona-3.259":"stock-1.12",cfg.enabled,
+        cfg.mode==MODE_SELECTED?"selected":"full",cfg.difficulty,cfg.code());
+#endif
     Log("online: targets seq=%u local=%u slots=[%s] count=%u",
         g_matchSerial, localIndex, slotList, targetCount);
 #ifdef RA3_ONLINE_PRESET
@@ -1933,7 +2011,21 @@ static void StartMatch() {
         return;
     }
     g_gameThread=GetCurrentThreadId();
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_ONLINE_MERGE
+    U actual=0;
+    const bool validFrame=readGameFrame(actual);
+    Log("online: merge-commit seq=%u stage=pre-team frame=%u frameValid=%d tag=%s generation=%u closed=%d mask=%05X enabled=%05X",
+        g_matchSerial,actual,int(validFrame),snapshot.tag.c_str(),snapshot.generation,
+        int(snapshot.closed!=0),g_bound.mask,g_bound.enabled);
+    for (U i=2;i<kMaxSlots;++i) if (targets[i]) {
+        const auto& p=snapshot.players.at(g_bound.ids[i]);
+        g_uiCode[i].store(g_bound.cfg[i].code());
+        Log("online: config-slot seq=%u stage=pre-team slot=%u code=%03u",g_matchSerial,i,g_bound.cfg[i].code());
+        Log("online: merge-slot seq=%u slot=%u version=%u identity=%s",g_matchSerial,i,p.version,
+            roomproto::RosterRoundId({p.id,p.round}).c_str());
+    }
+    createPlayers(targets);
+#elif defined(RA3_PRETEAM)
     // The fixed table is always committed before TeamSetup.
     for (U i=2;i<=3;++i) {
         const auto p=preset::settings(i);
@@ -1982,7 +2074,7 @@ static void StartMatch() {
 #endif
 }
 
-#if defined(RA3_ONLINE_BETA) && (!defined(RA3_ONLINE_PRESET) || defined(RA3_ONLINE_TIMING))
+#if defined(RA3_ONLINE_BETA) && (!defined(RA3_PRETEAM) || defined(RA3_ONLINE_TIMING))
 static bool rosterCurrent() {
     U map=0;
     if (localPlayerObject()!=g_localPlayer || !aiManagerLookupReady(map)) return false;
@@ -2037,7 +2129,16 @@ static void createPlayers(const U* targets) {
         if (!p) continue;
         Slot& s = g_slots[index];
 #ifdef RA3_ONLINE_BETA
-#ifdef RA3_ONLINE_PRESET
+#ifdef RA3_ONLINE_MERGE
+        const auto& cfg=g_bound.cfg[index];
+        if (!cfg.enabled) continue;
+        U actualFrame=0;
+        const bool validFrame=readGameFrame(actualFrame);
+        Log("online: merge-create seq=%u slot=%u frame=%u frameValid=%d",
+            g_matchSerial,index,actualFrame,int(validFrame));
+        Log("online: create-start seq=%u stage=pre-team slot=%u code=%03u",
+            g_matchSerial,index,cfg.code());
+#elif defined(RA3_PRETEAM)
         const auto cfg=preset::settings(index);
 #ifdef RA3_ONLINE_TIMING
         U observed=0;
@@ -2083,8 +2184,8 @@ static void createPlayers(const U* targets) {
     InterlockedExchange(&g_ctrl->aiPaused, 0);
     InterlockedExchange(&g_ready, g_slotCount ? 1 : 0);
     publishLocal();
-#ifdef RA3_ONLINE_PRESET
-    publishControlState(SETUP_CHECK_TEAMS);
+#ifdef RA3_PRETEAM
+    publishControlState(g_slotCount?SETUP_CHECK_TEAMS:SETUP_DISABLED);
 #else
     publishControlState(localActive ? SETUP_READY : SETUP_DISABLED);
 #endif
@@ -2123,7 +2224,7 @@ static bool installTeamSetupHook() {
 // argument only, then applies the event on every client.
 static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) {
     if (g_inTeamHook || GetCurrentThreadId()!=g_gameThread || !raw) return;
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     if (!g_ready && !g_sync.targets) return;
 #else
     if (!g_ready) return;
@@ -2141,7 +2242,7 @@ static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) 
     orders::Arg first{};
     if (!wordGame(h.args,&first) || first.type!=0) return;
     const U group=first.value;
-#if defined(RA3_ONLINE_BETA) && !defined(RA3_ONLINE_PRESET)
+#if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     if (group==online::groupSettings) {
         // Leave unrelated uses of the last team untouched, including clears.
         orders::Arg tag{};
@@ -2390,11 +2491,17 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             }
             InterlockedExchange(&g_ctrl->installed,
                 supported && installTeamSetupHook() ? 1 : -1);
+#ifdef RA3_ONLINE_MERGE
+            if (g_ctrl->installed==1) roomsync::Start(g_ctrl,hModule);
+#endif
             HANDLE panel = CreateThread(nullptr, 0, panelThread, nullptr, 0, nullptr);
             if (panel) CloseHandle(panel);
         }
 #endif
     } else if (reason == DLL_PROCESS_DETACH) {
+#ifdef RA3_ONLINE_MERGE
+        roomsync::Stop();
+#endif
         closeCtrlBlock();
         if (g_log != INVALID_HANDLE_VALUE) {
             CloseHandle(g_log);
