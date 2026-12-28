@@ -4,7 +4,7 @@
 
 ## 零售 1.12 支持
 
-`online_room_sync.cpp` 已继承合并 1.1 的 Steam/零售 APT 地址选择。零售端的预期日志为 `TARGET game_base=0x00400000 target=0x00A5C3D0`、`LOCK ok global=0x00CEBD54`；地址依据和合并 1.1 的零售双端验证见 [online-merge1-retail.md](online-merge1-retail.md)。五按钮整合版仍需在 Steam 与零售双端上分别完成实机验证。
+`online_room_sync.cpp` 已继承合并 1.1 的 Steam/零售 APT 地址选择。零售端的预期日志为 `TARGET game_base=0x00400000 target=0x00A5C3D0`、`LOCK ok global=0x00CEBD54`；地址依据和合并 1.1 的零售双端验证见 [online-merge1-retail.md](online-merge1-retail.md)。零售双端已完成一轮整合实测；完整五按钮覆盖和 Steam 双机仍待补测。
 
 ## 两台电脑如何测试
 
@@ -37,6 +37,19 @@
 - `task-post` 表示任务入队，`task-deliver` 记录符合条件和实际填入指令组的人数。计划进攻可能有两次入队。任务被替换或暂停后，旧的排队指令记为 `task-obsolete`。遇到 `task-timeout` 或 `task-invalid` 请保留日志。
 - 对照工具比较两端的操作、目标、执行帧、队员和投递过程。检查 TaskClicks、TaskTargets、TaskPosted、TaskDelivered 和 NoRecipients。两边没有收到任何按钮也可能得到 MatchedObservedRecords，仍应确认有实际投递和单位响应。日志一致只能证明记录到的部分相符。
 
-构建使用 PowerShell 7 和 32 位 MinGW。在仓库根目录执行 `./src/build_win32.ps1 -OnlineMerge -CompilerDir 'C:\toolchain\mingw\mingw32\bin'`，输出到 `build/online-merge2`。上一版零售基线见提交 `cb8445e`。本整合版仍需实机验证按钮分发、经典操作目标、双方同时操作、长局同步以及 Steam/零售两端各一轮完整流程。
+## 实机记录
 
-2026-12-28：Steam 与零售两套配置的完整构建及离线测试已通过（含新增的在线五按钮、面板点击与报告测试）；游戏内部分仍待实测。
+2026-12-28，两台零售 1.12 / 日冕 3.259 客户端在私人房完成一轮 `2.9.0-online-merge2` 测试：
+
+- 两端 `build=retail-2009`、`TARGET ... target=0x00A5C3D0`、`LOCK ok global=0x00CEBD54`；
+- 准备房共同 tag `oAaxpMu686E`；槽 2 = `112 v11`、槽 3 = `103 v8`，两端配置表一致；
+- 第 0 帧建队前创建两个 AI；`team-check` 到第 3600 帧两槽均为 `ok`；
+- 对照脚本结果为 `MatchedObservedRecords`：TaskClicks 4、TaskTargets 1、TaskPosted 3、TaskDelivered 3、NoRecipients 0、Obsolete 0；
+- 实际测到按钮 1（计划进攻，槽 2，一次目标、4 人投递）和按钮 5（自主指挥，槽 2）；按钮 4（驻守地点）只进入选点后被按钮 5 取消，未产生目标或投递；按钮 2（立刻进攻）和按钮 3（打击目标）没有本次日志记录；
+- 两端接收、游戏日志中大小写敏感的 `ERROR`、`RX-REJECT`、`task-invalid`、`task-timeout`、`task-obsolete`、`create-fail`、`merge-skip` 扫描均为 0 命中。
+
+这轮验证确认了零售聊天、配置表、建队前创建和已测任务的跨端一致性；尚不能据此宣称五个按钮全部实机通过，也没有 Steam 双机实机记录。
+
+构建使用 PowerShell 7 和 32 位 MinGW。在仓库根目录执行 `./src/build_win32.ps1 -OnlineMerge -CompilerDir 'C:\toolchain\mingw\mingw32\bin'`，输出到 `build/online-merge2`。上一版零售基线见提交 `cb8445e`。后续仍需补测其余按钮、经典操作目标、双方同时操作和 Steam/零售完整流程。
+
+2026-12-28：Steam 与零售两套配置的完整构建及离线测试已通过（含新增的在线五按钮、面板点击与报告测试）；零售双端已通过上述部分实机记录。
