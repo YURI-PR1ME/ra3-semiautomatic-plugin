@@ -53,19 +53,28 @@ constexpr size_t kMaxPeers = 16;
 constexpr size_t kMaxHotRegions = 32;
 constexpr char kLogName[] = "online_receiver.log";
 
-// Steam 1.12 production build addresses (the same build used by the chat
-// probes). The receiver is intentionally inactive on the retail executable
-// until its APT addresses are independently verified.
-constexpr uintptr_t kProductionPathRva = 0x0084D3A8;
-constexpr uintptr_t kAptInvokeRva = 0x005FA050;
-constexpr uintptr_t kAptLockGlobalRva = 0x008F0EE4;
+// 1.12 production build addresses. The retail pair was verified against the
+// installed retail executable; both pairs are also present in BattleNet's
+// NativeDll/RA3LuaBridge address tables (Steam/retail).
+constexpr uintptr_t kProductionPathRva =
+    ra3build::retail ? 0x008462C0 : 0x0084D3A8;
+constexpr uintptr_t kAptInvokeRva =
+    ra3build::retail ? 0x0065C3D0 : 0x005FA050;
+constexpr uintptr_t kAptLockGlobalRva =
+    ra3build::retail ? 0x008EBD54 : 0x008F0EE4;
 constexpr char kChatComponentPath[] =
     "_level0.Cafe2_BaseUIScreen.m_screen.chatComponent";
 constexpr char kChatInputPath[] =
     "_level0.Cafe2_BaseUIScreen.m_screen.chatComponent.chatInputBox";
+#if RA3_BUILD_RETAIL
+constexpr char kProductionPath[] =
+    "3_QABUILD_EALA-BUILD20\\RA3\\code\\SageEngine\\source\\GameEngine\\"
+    "GameLogic/Object/Contain/OpenContain.h:144";
+#else
 constexpr char kProductionPath[] =
     "E:\\Projects\\Ra3\\Production\\code\\SageEngine\\source\\GameEngine\\"
     "GameLogic/Object/Contain/OpenContain.h:144";
+#endif
 constexpr unsigned char kAptInvokeSignature[] = {
     0x81, 0xEC, 0x84, 0x00, 0x00, 0x00, 0x53, 0x8B,
     0x9C, 0x24, 0x98, 0x00, 0x00, 0x00, 0x56, 0x33,
@@ -1370,11 +1379,6 @@ DWORD WINAPI WorkerThread(LPVOID) {
 #endif
          (unsigned long)GetCurrentProcessId(), ra3build::tag);
     SetStatus(L"正在初始化");
-    if (ra3build::retail) {
-        SetStatus(L"零售版暂不支持设置码聊天");
-        Logf("END unsupported_retail_build");
-        return 0;
-    }
     if (!InitializeSettings()) {
         SetStatus(L"初始化设置失败");
         return 0;

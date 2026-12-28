@@ -2,6 +2,8 @@
 
 2026-12-27
 
+> 2026-12-28 更新：零售 1.12 的 APT 聊天地址已接入，并已随合并版在两台零售客户端上完成实机验证；地址依据与验证结果见 [online-merge1-retail.md](online-merge1-retail.md)。
+
 版本 `2.9.0-online-receiver-0.1`，控制版本 45，构建开关 `-OnlineReceiver`。本提交只包含接收器模块及插件集成，不包含 `chat-probe/` 工作树中尚未提交的试验文件，也不包含 AI 创建、单位接管或热键同步的合并。
 
 ## 结论
@@ -95,6 +97,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\src\build_win32.ps1 `
 3. 确定是否需要严格的握手顺序、房间/轮次 ID 校验、离房检测和 ACK/全员确认；若需要，先把响应改为 `HELLO + CONFIG` 并缓存先到的配置；
 4. 多人（3 人及以上）和房主迁移场景；
 5. 将测试面板折叠或并入 AI 面板；
-6. 如果需要支持零售 1.12，补做实际 APT 地址验证；本版的聊天发送只在 Steam 1.12 上验证。
+6. 零售 1.12 的 APT 入口、生产标记和锁地址已接入并完成双端实机验证（Steam 仍为已验证路径）。
 
 未并入本提交的测试原始日志保留在两台机器的启动器目录（`online_receiver.log`、`adjutant.log`、`adjutant_launcher.log`）。

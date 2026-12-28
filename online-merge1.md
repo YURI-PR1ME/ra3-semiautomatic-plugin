@@ -1,6 +1,6 @@
 # RA3 联机副官 · 合并测试 1.1
 
-版本 `2.9.0-online-merge1.1`，控制版本 48。第一轮请用 Steam 1.12、日冕 3.259、两个英文昵称，在两台都加载本版的私人房间测试。只需同一份启动器，无需改图，无需打开 Desync Log Export。安装副官的所有参战真人都要用同一版，包括在启动器中选择停用的人。零售版尚无可用的准备房通道。
+版本 `2.9.0-online-merge1.1`，控制版本 48。Steam 1.12、日冕 3.259 已完成两局双机测试，第二局只验证了开局阶段；零售 1.12 已完成双端私房配置交换和建队前创建 AI 验证。只需同一份启动器，无需改图，无需打开 Desync Log Export。安装副官的所有参战真人都要用同一版，包括在启动器中选择停用的人。
 
 ## 双机实测结果
 
@@ -39,5 +39,16 @@
 - 用 PowerShell 7 执行 `./Compare-Merge.ps1 ./A.log ./B.log` 对照两端的游戏日志，默认比较最后一局，`-FromEnd 2` 比较倒数第二局。请确保对局顺序对应。
 
 本版已设计双向确认，仍没有服务器提供的统一开始屏障。任意一端丢失最后一条消息时，其他端无法仅凭本机状态证明全体都就绪。真人三人以上、中文或特殊编码昵称、房主迁移和长时间加载待实测。第一轮请勿在未核对名单和确认状态时直接开始。
+
+## 零售 1.12 支持
+
+`src/online_room_sync.cpp` 已按构建配置选择 Steam 或零售 1.12 的 APT 聊天地址；Steam 逻辑不变。零售的入口签名、生产标记和锁全局地址已在零售可执行文件和战网组件的地址表中交叉核对，并于 2026-12-28 由两台零售 1.12 / 日冕 3.259 客户端实机验证：
+
+- 两端均为 `build=retail-2009`，`TARGET ... target=0x00A5C3D0`，`LOCK ok global=0x00CEBD54`；
+- 两端完成房间配置交换和双向确认，`players=2 closed=1 result=ok`，两侧校验码相同；
+- `merge-commit` 在第 0 帧 pre-team；槽位 2 = `103 v9`、槽位 3 = `112 v6`，两端身份和设置一致；
+- 帧 1/30/300/600/900/1200 的 `team-check` 两槽均为 `ok`；日志未出现 `ERROR`、`RX-REJECT`、`create-fail`、`config-abort` 或 `merge-skip`。
+
+[零售技术对照](online-merge1-retail.md) 记录了地址来源、单端和双端日志证据。Steam 使用同一份源构建，Steam 路径没有改变。
 
 源码从 `online-test` 的 `0b7797e` 独立制作。PowerShell 7 构建命令为 `.\src\build_win32.ps1 -OnlineMerge -CompilerDir 'C:\toolchain\mingw\mingw32\bin'`，输出在 `build\online-merge1.1`。

@@ -122,7 +122,7 @@ IDR_ADJUTANT_RETAIL RCDATA "$($dllRetail.Replace('\', '/'))"
     if ($isOnline) {
         $extras = if ($OnlineReceiver) { @("online-receiver.md") } elseif ($OnlinePreset) { @("online-beta3-preset.md","Compare-OnlineBeta.ps1") } elseif ($OnlineBeta) { @("online-beta2.md","Compare-OnlineBeta.ps1") } else { @("online-alpha1.md", "Compare-OnlineAlpha.ps1") }
         if ($OnlineTiming) { $extras = @("ai-timing.md","Compare-OnlineBeta.ps1","Compare-Timing.ps1") }
-        if ($OnlineMerge) { $extras = @("online-merge1.md","Compare-Merge.ps1") }
+        if ($OnlineMerge) { $extras = @("online-merge1.md","online-merge1-retail.md","Compare-Merge.ps1") }
         foreach ($extra in $extras) {
             $extraPath = Join-Path $root $extra
             if ($OnlineBeta -and !(Test-Path -LiteralPath $extraPath)) { throw "Missing $extra" }
