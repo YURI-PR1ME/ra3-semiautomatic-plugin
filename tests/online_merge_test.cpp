@@ -73,7 +73,7 @@ static void verifyPair(std::string a,std::string b,bool swap) {
     }
 }
 int main(int argc,char** argv) {
-    static_assert(STATUS_VERSION==48 && sizeof(wchar_t)==2);
+    static_assert(STATUS_VERSION==49 && sizeof(wchar_t)==2);
     const std::string stamp="2026-12-27 23:45:54.044";
     const std::string prefix="["+stamp+"] [info] InGameApi setting ingame nickname to ";
     assert(signedInName(prefix+"Alpha\r\n",stamp)=="Alpha");
@@ -127,6 +127,10 @@ int main(int argc,char** argv) {
         all.push_back(std::to_string(e)+std::to_string(m)+std::to_string(d));
     for (auto& a:all) for (auto& b:all) for (bool swap:{true,false}) verifyPair(a,b,swap);
     auto a=user(1,"Alpha"),b=user(2,"Alpha1","113"),c=user(3,u8"副官乙","003");
+    Profiles pair{{a.id,a},{b.id,b}};
+    const auto unsupported=digest(pair);
+    tacticalSupport=true;
+    assert(unsupported!=digest(pair));
     // Delayed name, peer already done advertising. The unnamed client can
     // receive, then uses its latest preference to start a normal exchange.
     Clock now=10;

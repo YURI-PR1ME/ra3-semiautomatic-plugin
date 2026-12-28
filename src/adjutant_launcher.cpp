@@ -1140,7 +1140,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     L"两端均已确认且人数和校验码一致后开局。\r\n"
                     L"Z+S 交给副官，Z+A 收回，X+A 暂停或恢复。\r\n"
                     L"X+S 按模式全部交还或收回。停用只影响本人。\r\n"
-                    L"保留双方的三个日志文件。详见 online-merge1.md。",
+                    L"先选兵再点战术按钮。等选点提示后指定目标，Esc 取消。",
 #elif defined(RA3_ONLINE_RECEIVER)
                     L"双方加载同一份接收器测试版，并进入同一个准备房间。\r\n"
                     L"上方设置本机启用、模式和难度，进入房间后自动发送设置码。\r\n"

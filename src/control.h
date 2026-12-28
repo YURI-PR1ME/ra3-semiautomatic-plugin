@@ -16,7 +16,7 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
 #if defined(RA3_ONLINE_MERGE)
-    STATUS_VERSION = 48,
+    STATUS_VERSION = 49,
 #elif defined(RA3_ONLINE_TIMING)
     STATUS_VERSION = 46,
 #elif defined(RA3_ONLINE_RECEIVER)

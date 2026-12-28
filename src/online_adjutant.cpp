@@ -13,6 +13,16 @@
 #include "online_room_sync.h"
 #endif
 #include "online_beta.h"
+#ifdef RA3_ONLINE_MERGE
+#include "online_tactics.h"
+namespace orders {
+#include "tactics_native.h"
+static volatile LONG taskClick=0, taskView=0, taskPending=0, taskError=0;
+}
+static volatile LONG g_cancelAim=0;
+static sel::U g_clickSerial=0, g_pendingAt=0;
+static void publishTactics();
+#endif
 #ifdef RA3_ONLINE_BETA
 #include "online_sync.h"
 #ifdef RA3_PRETEAM
@@ -160,6 +170,9 @@ struct Slot {
 #ifdef RA3_PRETEAM
     preset::Status teamStatus=preset::Status::Unchecked;
 #endif
+#ifdef RA3_ONLINE_MERGE
+    onlineTask::State task{};
+#endif
     online::Match match{};
     bool paused = false;
     handoff::Control control{};
@@ -216,6 +229,12 @@ static std::atomic<U> g_uiMask{0}, g_uiEvents{0}, g_uiLastSlot{0};
 static std::atomic<U> g_uiLastGroup{0}, g_uiLastFrame{0};
 
 static const wchar_t* eventName(U group) {
+#ifdef RA3_ONLINE_MERGE
+    if (group>=256 && group<=261) {
+        static const wchar_t* names[]={L"取消选点",L"计划进攻",L"立刻进攻",L"打击目标",L"驻守地点",L"自主指挥"};
+        return names[group-256];
+    }
+#endif
 #ifdef RA3_ONLINE_BETA
     const U slot=g_uiLastSlot.load();
     if (slot<kMaxSlots && (g_uiCode[slot].load()/10)%10==1 &&
@@ -283,6 +302,12 @@ static void resetMatchState() {
     InterlockedExchange(&g_ready,0);
 #ifdef RA3_ONLINE_MERGE
     g_bound={}; g_skipReason.store(nullptr);
+    InterlockedExchange(&orders::taskView,0);
+    InterlockedExchange(&orders::taskClick,0);
+    InterlockedExchange(&orders::taskPending,0);
+    InterlockedExchange(&orders::taskError,0);
+    InterlockedExchange(&g_cancelAim,0);
+    g_clickSerial=g_pendingAt=0;
 #endif
 #ifdef RA3_ONLINE_BETA
 #ifndef RA3_PRETEAM
@@ -349,8 +374,18 @@ static const int PANEL_W = 620, PANEL_H = 252;
 #endif
 static volatile LONG g_panelVisible = 1;
 static HWND g_panel = nullptr;
+#ifdef RA3_ONLINE_MERGE
+static HWND g_buttons=nullptr;
+#include "tactics_panel.h"
+#include "tactics_buttons.h"
+#endif
 
 static void panelText(HDC dc, int x, int y, const wchar_t* s, COLORREF color) {
+#ifdef RA3_ONLINE_MERGE
+    // Reserve the first row after the heading for the bar and its hint.
+    if (y>=37 && y<125) y+=68;
+    else if (y>=125) y+=58;
+#endif
     RECT box{x, y, PANEL_W - 10, y + 22};
     SetTextColor(dc, color);
     DrawTextW(dc, s, -1, &box, DT_LEFT | DT_VCENTER | DT_SINGLELINE |
@@ -504,7 +539,11 @@ static void drawPanel(HDC dc) {
     panelText(dc, 12, 203, L"Alpha-1b 暂不提供战术按钮。Z/X+A/S 的原生停止/散开副作用尚未屏蔽。",
               RGB(163, 182, 204));
 #endif
+#ifdef RA3_ONLINE_MERGE
+    commandbar::draw(dc);
+#else
     panelText(dc, 12, 229, L"日志写入启动器目录的 adjutant.log。", RGB(138, 235, 183));
+#endif
     SelectObject(dc, oldFont);
     DeleteObject(font);
 }
@@ -554,6 +593,23 @@ static bool createPanelWindow() {
         g_panel = nullptr;
         return false;
     }
+#ifdef RA3_ONLINE_MERGE
+    wc.lpfnWndProc=ButtonProc;
+    wc.lpszClassName=L"Ra3OnlineTacticsButtons";
+    wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
+    if (RegisterClassExW(&wc) || GetLastError()==ERROR_CLASS_ALREADY_EXISTS) {
+        g_buttons=CreateWindowExW(ex&~WS_EX_TRANSPARENT,wc.lpszClassName,L"",WS_POPUP,
+                                 40,40,PANEL_W,PANEL_H,g_panel,nullptr,wc.hInstance,nullptr);
+    }
+    HRGN region=commandbar::buttonRegion();
+    if (!g_buttons || !region || !SetLayeredWindowAttributes(g_buttons,0,1,LWA_ALPHA) ||
+        !SetWindowRgn(g_buttons,region,FALSE)) {
+        if (region) DeleteObject(region);
+        if (g_buttons) DestroyWindow(g_buttons);
+        g_buttons=nullptr;
+        Log("online: task-ui-fail seq=%u",g_matchSerial);
+    }
+#endif
     return true;
 }
 
@@ -589,6 +645,18 @@ static DWORD WINAPI panelThread(LPVOID) {
             InvalidateRect(g_panel, nullptr, FALSE);
             UpdateWindow(g_panel);
         }
+#ifdef RA3_ONLINE_MERGE
+        if (g_buttons) {
+            if (visible && commandbar::enabled()) {
+                if (!IsWindowVisible(g_buttons))
+                    SetWindowPos(g_buttons,HWND_TOPMOST,40,40,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+            } else {
+                if (GetCapture()==g_buttons) ReleaseCapture();
+                commandbar::down=commandbar::hover=0;
+                if (IsWindowVisible(g_buttons)) ShowWindow(g_buttons,SW_HIDE);
+            }
+        }
+#endif
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 120, QS_ALLINPUT);
     }
 }
@@ -853,6 +921,14 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
     }
     if (group == online::groupPause) {
         s.paused = !s.paused;
+#ifdef RA3_ONLINE_MERGE
+        s.task.pause(s.paused,frame,[&](handoff::Ref r){return onlineTask::member(readGame,s,r);});
+        if (s.match.index==g_localIndex) {
+            InterlockedExchange(&orders::taskClick,0);
+            InterlockedExchange(&g_cancelAim,0);
+        }
+        publishTactics();
+#endif
 #ifdef RA3_ONLINE_BETA
         if (s.match.index==g_localIndex) {
             g_pauseRequestedAt=0;
@@ -905,6 +981,10 @@ static void applyEvent(Slot& s, U group, const U* ids, U count, U frame) {
         if (!s.selected || op==handoff::Action::Take) cancelBornIds(s,nullptr,0,&box);
         pruneBornToControlList(s);
     }
+#ifdef RA3_ONLINE_MERGE
+    s.task.prune([&](handoff::Ref r){return onlineTask::member(readGame,s,r);});
+    publishTactics();
+#endif
     Log("online: apply seq=%u slot=%u action=%s changed=%u skipped=%u failed=%u expired=%d",
         g_matchSerial, s.match.index, action, result.changed, result.skipped,
         result.failed, result.expired ? 1 : 0);
@@ -936,6 +1016,10 @@ static bool localSlotCurrent() {
            g_slots[g_localIndex].active &&
            online::current(readGame, g_slots[g_localIndex].match);
 }
+
+#ifdef RA3_ONLINE_MERGE
+#include "online_tactics_win32.inl"
+#endif
 
 static U activeSlotForPlayer(U player) {
     for (U i = 2; i < kMaxSlots; ++i) {
@@ -1114,6 +1198,10 @@ static VOID CALLBACK onInputTimer(HWND, UINT, UINT_PTR, DWORD) {
         return;
     }
     const bool fg = foregroundGame() && !pressed(VK_ESCAPE);
+#ifdef RA3_ONLINE_MERGE
+    if ((!fg || !g_panelVisible) && (orders::taskPending || orders::taskClick || (orders::taskView&14)))
+        InterlockedExchange(&g_cancelAim,1);
+#endif
     const bool z = fg && pressed('Z'), x = fg && pressed('X');
     const bool a = fg && pressed('A'), s = fg && pressed('S');
     handoff::Action zop = g_keysZ.update(fg, z, a, s);
@@ -1175,8 +1263,15 @@ static void flushPendingInputs() {
     for (U i = 1; i < g_pendingCount; ++i) g_pending[i - 1] = g_pending[i];
     --g_pendingCount;
     ReleaseSRWLockExclusive(&g_pendingLock);
-    if (!injectEvent(item.group,item.ids,item.count) && item.group==online::groupPause)
-        InterlockedExchange(&g_ctrl->queue,0);
+    if (!injectEvent(item.group,item.ids,item.count)) {
+        if (item.group==online::groupPause) InterlockedExchange(&g_ctrl->queue,0);
+#ifdef RA3_ONLINE_MERGE
+        if (item.group==onlineTask::group) {
+            InterlockedExchange(&orders::taskPending,0);
+            InterlockedExchange(&orders::taskError,1);
+        }
+#endif
+    }
     publishLocal();
 }
 
@@ -1309,9 +1404,15 @@ static void __attribute__((force_align_arg_pointer)) onTickEntry() {
     // pending births, including when the local player is already defeated.
     if (localSlotCurrent()) {
         handlePauseRequest(frame);
+#ifdef RA3_ONLINE_MERGE
+        requestTactics(frame);
+#endif
         flushPendingInputs();
     }
     settleBorn();
+#ifdef RA3_ONLINE_MERGE
+    tickTactics(frame);
+#endif
     if (frame%30==0) {
         for (U index=2;index<kMaxSlots;++index) {
             Slot &s=g_slots[index];
@@ -1363,6 +1464,22 @@ static void onlineProcessAi(void* logic, void* msg, U flag) {
         forward();
         return;
     }
+#ifdef RA3_ONLINE_MERGE
+    // Never let a stale mission fall through to a player's ordinary AI selection.
+    if (merge1::tacticalSupport) for (U i=2;i<kMaxSlots;++i) {
+        auto& owner=g_slots[i];
+        if (owner.task.queued!=msg) continue;
+        if (i!=h.index || !owner.active || !online::current(readGame,owner.match)) {
+            owner.task.queued=nullptr;
+            owner.task.mission.end(tactics::Notice::Failed);
+            Log("online: task-invalid seq=%u frame=%u slot=%u reason=owner",g_matchSerial,gameFrame(),i);
+            publishTactics();
+        } else {
+            dispatchTactics(owner,msg,h,forward);
+        }
+        return;
+    }
+#endif
     if (h.index < 2 || h.index >= kMaxSlots) { forward(); return; }
     Slot& s = g_slots[h.index];
     if (!s.active || !online::current(readGame, s.match)) {
@@ -1419,18 +1536,25 @@ static void onlineProcessAi(void* logic, void* msg, U flag) {
 }
 
 static void onlineFillAi(Slot& s, U kind, void* group) {
-    if (!group || s.paused || !s.selection.valid || !s.selection.ids.size)
-        return;
+    if (!group || s.paused) return;
+#ifdef RA3_ONLINE_MERGE
+    const bool special=s.task.delivering && s.task.delivering==g_inFlightMsg;
+    const orders::Ids& ids=special?s.task.recipients:s.selection.ids;
+    if ((!special && !s.selection.valid) || !ids.size) return;
+#else
+    const orders::Ids& ids=s.selection.ids;
+    if (!s.selection.valid || !ids.size) return;
+#endif
     auto resolve = reinterpret_cast<ResolveFn>(uintptr_t(ra3build::resolve));
     auto add = reinterpret_cast<AddObjectFn>(uintptr_t(ra3build::addObject));
     auto release = reinterpret_cast<ReleaseFn>(uintptr_t(ra3build::release));
     BorrowedIds view{};
-    view.first = s.selection.ids.data;
-    view.last = s.selection.ids.data + s.selection.ids.size;
+    view.first = ids.data;
+    view.last = ids.data + ids.size;
     view.end = view.last;
     ResolvedObjects out{};
     resolve(&view, &out, 0);
-    if (!resolvedRange(out, s.selection.ids.size)) {
+    if (!resolvedRange(out, ids.size)) {
         if (out.first) release(out.first);
         return;
     }
@@ -1446,9 +1570,21 @@ static void onlineFillAi(Slot& s, U kind, void* group) {
         if (!sel::valid(o) || !wordGame(o + 0xdc, &oid) ||
             !wordGame(o + 0x418, &own) ||
             oid == 0 || own != s.match.player ||
-            !s.selection.ids.contains(oid) ||
+            !ids.contains(oid) ||
             (s.selected ? !s.delegated.permits(readGame,s.match.player,{oid,o})
                         : s.control.has({oid, o}))) continue;
+#ifdef RA3_ONLINE_MERGE
+        if (merge1::tacticalSupport) {
+            const handoff::Ref ref{oid,o};
+            if (special) {
+                if (!s.task.mission.squad.has(ref) || !onlineTask::member(readGame,s,ref)) continue;
+                s.task.delivered.add(oid);
+            } else if (orders::unitOrder(kind)) {
+                if (!s.selected) s.task.observed.remember(ref);
+            }
+            if (!special && s.task.mission.squad.has(ref) && onlineTask::member(readGame,s,ref)) continue;
+        }
+#endif
         add(group, reinterpret_cast<void*>(uintptr_t(o)));
 #ifdef RA3_ONLINE_BETA
         s.record(oid);
@@ -1481,6 +1617,13 @@ static void onlineBuildGroup(void* playerPtr, void* msg, void* group) {
     const bool aiMessage = msg == g_inFlightMsg;
     Slot* slot = aiMessage ? g_inFlightSlot : nullptr;
     if (!aiMessage) {
+#ifdef RA3_ONLINE_MERGE
+        if (readable && fields[2]>=2 && fields[2]<kMaxSlots) {
+            auto& actor=g_slots[fields[2]];
+            if (actor.active && actor.match.player==U(uintptr_t(playerPtr)) &&
+                captureTactics(actor,msg,fields[0],fields[1])) return;
+        }
+#endif
         bool managedPlayer = false;
         for (U i = 2; i < kMaxSlots; ++i) {
             if (g_slots[i].active &&
@@ -2242,6 +2385,9 @@ static void __attribute__((force_align_arg_pointer)) onDispatchEntry(void* raw) 
     orders::Arg first{};
     if (!wordGame(h.args,&first) || first.type!=0) return;
     const U group=first.value;
+#ifdef RA3_ONLINE_MERGE
+    if (group==onlineTask::group && acceptTactics(msg,h)) return;
+#endif
 #if defined(RA3_ONLINE_BETA) && !defined(RA3_PRETEAM)
     if (group==online::groupSettings) {
         // Leave unrelated uses of the last team untouched, including clears.
@@ -2492,7 +2638,11 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             InterlockedExchange(&g_ctrl->installed,
                 supported && installTeamSetupHook() ? 1 : -1);
 #ifdef RA3_ONLINE_MERGE
-            if (g_ctrl->installed==1) roomsync::Start(g_ctrl,hModule);
+            if (g_ctrl->installed==1) {
+                merge1::tacticalSupport=orders::tacticalBuild(readGame);
+                Log("online: tactical-build supported=%d",int(merge1::tacticalSupport));
+                roomsync::Start(g_ctrl,hModule);
+            }
 #endif
             HANDLE panel = CreateThread(nullptr, 0, panelThread, nullptr, 0, nullptr);
             if (panel) CloseHandle(panel);

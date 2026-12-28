@@ -138,25 +138,9 @@ static void *postTask(U kind,const tactics::Target &target) {
     return testPost ? testPost(kind,target) : nullptr;
 }
 #else
-// Use the native skirmish queue and its typed argument builders. Its owner
-// allocates, dispatches and destroys the message. No retained argument pointers.
+#include "tactics_native.h"
 static void *postTask(U kind,const tactics::Target &target) {
-    using Make=void* (__attribute__((thiscall)) *)(void*,U);
-    using Number=void (__attribute__((thiscall)) *)(void*,U);
-    using Vector=void (__attribute__((thiscall)) *)(void*,const tactics::Point*);
-    const U manager=hotkeys::match.manager;
-    U owner=0,queue=0;
-    if (!handoff::word(hotkeys::readGame,manager+0x8a8,owner) || owner!=local.player ||
-        !handoff::word(hotkeys::readGame,aiQueue,queue) || !sel::valid(queue)) return nullptr;
-    void *msg=reinterpret_cast<Make>(makeAiOrder)(reinterpret_cast<void*>(manager),kind);
-    if (!msg) return nullptr;
-    if (kind==tactics::attack) {
-        reinterpret_cast<Number>(addId)(msg,target.id);
-    } else if (kind!=tactics::stop) {
-        reinterpret_cast<Vector>(addPoint)(msg,&target.point);
-        if (kind==tactics::guard) reinterpret_cast<Number>(addInt)(msg,0);
-    }
-    return msg;
+    return postForPlayer(hotkeys::readGame,hotkeys::match.manager,local.player,kind,target);
 }
 #endif
 

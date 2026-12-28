@@ -3,8 +3,8 @@
 // User-visible release version. The launcher title, game panel and DLL log
 // all use these values, so one edit keeps the single-file release in sync.
 #if defined(RA3_ONLINE_MERGE)
-#define ADJUTANT_VERSION "2.9.0-online-merge1.1"
-#define ADJUTANT_VERSION_WIDE L"2.9.0-online-merge1.1"
+#define ADJUTANT_VERSION "2.9.0-online-merge2"
+#define ADJUTANT_VERSION_WIDE L"2.9.0-online-merge2"
 #elif defined(RA3_ONLINE_TIMING)
 #define ADJUTANT_VERSION "2.9.0-ai-timing-0.1"
 #define ADJUTANT_VERSION_WIDE L"2.9.0-ai-timing-0.1"

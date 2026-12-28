@@ -6,14 +6,23 @@ using tactics::Command;
 using tactics::Phase;
 using tactics::Notice;
 using sel::U;
-constexpr int buttonCount=5,top=37,height=37,left=12,step=102,width=96,corner=8;
+constexpr int buttonCount=5,top=37,height=37,left=12,corner=8;
+#ifdef RA3_ONLINE_MERGE
+constexpr int step=120,width=114;
+#else
+constexpr int step=102,width=96;
+#endif
 static const wchar_t *labels[]={L"计划进攻",L"立刻进攻",L"打击目标",L"驻守地点",L"自主指挥"};
 static_assert(sizeof(labels)/sizeof(labels[0])==buttonCount,"button labels");
 static int hover=0,down=0;
 static LONG downSerial=0;
 static bool enabled() {
     return g_ctrl && g_ctrl->state==SETUP_READY && !g_ctrl->aiPaused &&
+#ifdef RA3_ONLINE_MERGE
+           g_panelVisible && g_uiReady.load() && !roomsync::ShowRoom() && orders::taskView;
+#else
            orders::gameThread && orders::taskView;
+#endif
 }
 static int hit(int x,int y) {
     if (x<left || y<top || y>=top+height || x>=left+step*buttonCount) return 0;
@@ -38,7 +47,12 @@ static HRGN buttonRegion() {
 }
 static void submit(int button,LONG serial) {
     if (!enabled() || serial!=g_ctrl->tick || button<0 || button>buttonCount) return;
+#ifdef RA3_ONLINE_MERGE
+    if (orders::taskPending) return;
+    InterlockedCompareExchange(&orders::taskClick,LONG((U(serial)<<4)|U(button)),0);
+#else
     InterlockedExchange(&orders::taskClick,LONG((U(serial)<<4)|U(button)));
+#endif
 }
 static void paintText(HDC dc,int x,int y,const wchar_t *s,COLORREF color) {
     RECT box{x,y,PANEL_W-10,y+21};
@@ -102,21 +116,41 @@ static void draw(HDC dc) {
     wchar_t state[112]{};
     if (g_ctrl && g_ctrl->state==SETUP_ISOLATION_FAILED)
         hint=L"本局副官已停用，单位和建筑均由玩家控制";
+#ifdef RA3_ONLINE_MERGE
+    else if (!g_ctrl || g_ctrl->state!=SETUP_READY) hint=L"本槽副官就绪后可下令";
+    else if (orders::taskPending || orders::taskClick) hint=L"正在同步按钮操作，请等到选点提示出现后再下令";
+    else if (orders::taskError==1) hint=L"按钮操作未确认，请等待或重新点击";
+    else if (orders::taskError==2) hint=L"选中单位过多，请选择不超过 253 个单位再点按钮";
+#else
     else if (!g_ctrl || g_ctrl->state!=SETUP_READY) hint=L"进入已启用副官的遭遇战后可下令";
+#endif
     else if (!snapshot) hint=L"战术指令未通过版本检查，原托管功能保持可用";
     else if (!live) hint=L"副官已暂停，X+A 恢复后可下令";
+#ifdef RA3_ONLINE_MERGE
+    else if (wait==Command::Strike) hint=L"用游戏攻击键点可见敌人    Esc 取消    经典模式可用左键";
+    else if (wait!=Command::None) hint=L"用游戏移动键点地面    Esc 取消    经典模式可用左键";
+#else
     else if (wait==Command::Strike) hint=L"选己方攻击单位，右键可见敌人    Esc 取消";
     else if (wait!=Command::None) hint=L"选己方移动单位，右键指定地面    Esc 取消";
+#endif
     else if (notice==Notice::Empty) hint=g_ctrl->curMode==MODE_SELECTED ?
         L"没有可调动的战斗单位，请先用 Z+S 托管部队" :
         L"没有可调动的部队，请选中 AI 控制的战斗单位再下令";
     else if (notice==Notice::Invalid) hint=L"目标不匹配，请重新点指令并指定目标";
     else if (notice==Notice::Failed) hint=L"游戏未接收本次任务，请重新下令";
+#ifdef RA3_ONLINE_MERGE
+    else if (phase==Phase::Idle) {
+        if (notice==Notice::Expired) hint=L"选点已超时，恢复普通操作";
+        else if (notice==Notice::Cancelled) hint=L"已取消选点，恢复普通操作";
+        else if (notice==Notice::Done) hint=L"任务结束，副官已恢复自主指挥";
+        else hint=L"先选己方单位，再点任务。等选点提示出现后，用游戏操作键指定目标。";
+#else
     else if (phase==Phase::Idle) {
         if (notice==Notice::Expired) hint=L"选点已超时，右键恢复正常";
         else if (notice==Notice::Cancelled) hint=L"已取消选点，右键恢复正常";
         else if (notice==Notice::Done) hint=L"任务指挥时间结束，副官已恢复自主指挥";
         else hint=L"选己方单位 → 点任务 → 右键地面或敌人";
+#endif
     } else {
         const wchar_t *action=phase==Phase::Rally ? L"集结中" :
             (phase==Phase::Assault || phase==Phase::Immediate) ? L"进攻中" :

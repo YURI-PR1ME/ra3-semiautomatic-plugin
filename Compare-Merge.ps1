@@ -13,7 +13,7 @@ function Read-MergeRound([string]$FileName) {
     try {
         while ($null -ne ($line=$reader.ReadLine())) {
             if ($line -match '^RA3 Online Adjutant v(\S+) \(([^)]+)\) loaded') {
-                if ($Matches[1] -ne '2.9.0-online-merge1.1') { throw 'Use the merge1.1 adjutant.log only' }
+                if ($Matches[1] -ne '2.9.0-online-merge2') { throw 'Use the merge2 adjutant.log only' }
                 $build=$Matches[2]; $current=$null
             }
             if ($line -match '^online: merge-begin seq=(\d+) env=(\S+)') {
@@ -21,6 +21,8 @@ function Read-MergeRound([string]$FileName) {
                     Seq=$Matches[1]; Env=$Matches[2]; Build=$build; Local=''; Code=''; Tag=''
                     Target=''; Slots=[ordered]@{}; Ids=[ordered]@{}; Started=@(); Created=@()
                     Teams=@{}; Audit=@{}; Events=@(); Applied=@(); Births=@()
+                    Tasks=@(); Clicks=0; Targets=0; Posted=0; Delivered=0; Obsolete=0
+                    Pending=@{}; Waiting=@{}; InFlight=@{}; Empty=0; Rejected=0
                     Ready=$false; Issue=''; Stage=''; Mask=0; Enabled=0
                 }
                 $history.Add($current)
@@ -29,9 +31,48 @@ function Read-MergeRound([string]$FileName) {
             if (!$current -or $line -notmatch '^online: ([\w-]+) seq=(\d+)(.*)$') {continue}
             $kind=$Matches[1];$seq=$Matches[2];$v=$Matches[3]
             if ($seq -ne $current.Seq) {throw 'Mixed sessions'}
-            if ($kind -in 'merge-skip','reject','create-fail','event-expired','input-drop','event-invalid','born-failed','born-overflow','inject-fail','pause-timeout' -or
+            if ($kind -in 'merge-skip','reject','create-fail','event-expired','input-drop','event-invalid','born-failed','born-overflow','inject-fail','pause-timeout','task-invalid','task-timeout','task-input-limit' -or
                 ($kind -eq 'apply' -and $v -match 'failed=[1-9]|expired=1|unresolved')) {
                 if (!$current.Issue) {$current.Issue=$line}
+            }
+            if ($kind -eq 'task-input' -and $v -match ' slot=(\d+) op=\d+ tag=(\w+) ') {
+                $current.Pending["$($Matches[1])/$($Matches[2])"]=$true
+            }
+            if ($kind -in 'task-click','task-target','task-post','task-deliver','task-obsolete','task-end','task-expire') {
+                $current.Tasks+="$kind$v"
+                if ($v -notmatch ' slot=(\d+)') {throw "Missing task slot $line"}
+                $slot=$Matches[1]
+                switch ($kind) {
+                    'task-click' {
+                        ++$current.Clicks
+                        if ($v -notmatch ' op=(\d+) tag=(\w+) applied=(\d+) ') {throw 'Incomplete click'}
+                        $op=[int]$Matches[1]
+                        $current.Pending.Remove("$slot/$($Matches[2])")
+                        if ($Matches[3] -eq '1') {
+                            if ($op -in 1,2,3,4) {$current.Waiting[$slot]=$op} else {$current.Waiting.Remove($slot)}
+                        } else {++$current.Rejected}
+                    }
+                    'task-target' {
+                        ++$current.Targets
+                        $current.Waiting.Remove($slot)
+                        if ($v -match ' started=0 ') {++$current.Rejected}
+                    }
+                    'task-expire' {$current.Waiting.Remove($slot)}
+                    'task-post' {
+                        ++$current.Posted
+                        if ($v -notmatch ' kind=(\w+) .* ok=1$' -or $current.InFlight.ContainsKey($slot)) {
+                            $current.Issue=$line
+                        } else {$current.InFlight[$slot]=$Matches[1]}
+                    }
+                    {$_ -in 'task-deliver','task-obsolete'} {
+                        if ($v -notmatch ' kind=(\w+)' -or $current.InFlight[$slot] -ne $Matches[1]) {$current.Issue=$line}
+                        $current.InFlight.Remove($slot)
+                        if ($kind -eq 'task-deliver') {
+                            ++$current.Delivered
+                            if ($v -match ' filled=0 ') {++$current.Empty}
+                        } else {++$current.Obsolete}
+                    }
+                }
             }
             switch ($kind) {
                 'match-begin' { if ($v -match ' code=(\d{3})$') {$current.Code=$Matches[1]} }
@@ -67,7 +108,10 @@ function Read-MergeRound([string]$FileName) {
                 }}
                 'ready' {$current.Ready=$true}
                 'dispatch' {$current.Events+=$v}
-                'apply' {$current.Applied+=$v}
+                'apply' {
+                    $current.Applied+=$v
+                    if ($v -match ' slot=(\d+) paused=1') {$current.Waiting.Remove($Matches[1])}
+                }
                 'audit' { if ($v -match ' frame=(\d+) slot=(\d+) ') { $current.Audit["$($Matches[1])/$($Matches[2])"]=$v } }
                 'born' { $current.Births+=($v -replace ' team=[0-9A-Fa-f]+','') }
             }
@@ -79,6 +123,7 @@ function Read-MergeRound([string]$FileName) {
 $a=Read-MergeRound $Left
 $b=Read-MergeRound $Right
 foreach ($r in @($a,$b)) {
+    if ($r.Pending.Count -or $r.InFlight.Count) {throw 'Incomplete tactical command delivery'}
     if ($r.Issue) {throw "Review round $($r.Seq) $($r.Issue)"}
     if (!$r.Tag -or $r.Stage -ne '0' -or !$r.Ready -or !$r.Build -or
         $r.Slots.Count -lt 2 -or $r.Slots[$r.Local] -ne $r.Code -or
@@ -101,7 +146,7 @@ if ($a.Env -ne $b.Env -or $a.Build -ne $b.Build -or $a.Local -eq $b.Local -or
 foreach ($idx in $a.Slots.Keys) {
     if ($a.Slots[$idx] -ne $b.Slots[$idx] -or $a.Ids[$idx] -cne $b.Ids[$idx]) {throw "Different player or code at slot $idx"}
 }
-foreach ($key in 'Events','Applied','Births') {
+foreach ($key in 'Events','Applied','Births','Tasks') {
     if (($a.$key -join '|') -cne ($b.$key -join '|')) {throw "Different $key records or unequal log tails"}
 }
 $shared=0
@@ -115,5 +160,7 @@ foreach ($k in $a.Audit.Keys) {
     Verdict='MatchedObservedRecords'; Tag=$a.Tag; Locals="$($a.Local),$($b.Local)"
     Slots=($a.Slots.Keys | ForEach-Object {"$_=$($a.Slots[$_])"}) -join ','
     Created=$a.Created -join ','; Events=$a.Events.Count; Births=$a.Births.Count
+    TaskClicks=$a.Clicks; TaskTargets=$a.Targets; TaskPosted=$a.Posted; TaskDelivered=$a.Delivered
+    Obsolete=$a.Obsolete; NoRecipients=$a.Empty; NotStarted=$a.Rejected; AwaitingTarget=$a.Waiting.Count
     SharedAudits=$shared; ExtraAudits=$a.Audit.Count+$b.Audit.Count-2*$shared
 }

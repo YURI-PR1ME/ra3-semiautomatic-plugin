@@ -169,8 +169,11 @@ struct Seat {
     std::wstring name;
 };
 using Profiles=std::map<std::string,Profile>;
+// Set once before the room worker starts. Mixed builds or different
+// tactical command capabilities must never confirm the same roster.
+inline bool tacticalSupport=false;
 inline std::string digest(const Profiles& players) {
-    std::vector<std::string> rows{"merge1.v1"};
+    std::vector<std::string> rows{tacticalSupport?"merge2.tactics":"merge2.no-tactics"};
     for (const auto& pair:players) rows.push_back(pair.second.row());
     return roomproto::RosterRoundId(rows);
 }

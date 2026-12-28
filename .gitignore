@@ -12,3 +12,8 @@ receiver_identity.ini
 /build/merge-report/
 /build/steam/online_merge_test.exe
 /build/retail/online_merge_test.exe
+/build/online-merge2/
+/build/steam/online_tactics_test.exe
+/build/retail/online_tactics_test.exe
+/build/steam/online_tactics_panel_test.exe
+/build/retail/online_tactics_panel_test.exe
