@@ -55,6 +55,33 @@ int main() {
     assert(CheckLocalPlayer(read,p,index)==PlayerList);
     slot=20;
     assert(CheckLocalPlayer(read,p,index)==PlayerIndex);
+    // Synthetic campaign roster. Local player may be outside the usual
+    // skirmish pair. The scripted co-commander is never queried.
+    static_assert(STATUS_VERSION==32 && sizeof(CtrlBlock)==80);
+    list=0x81000; actual=p;
+    uint32_t ai=0,mgr=0;
+    auto mission=[&](uint32_t addr,void* out,size_t n) {
+        assert(n==4);
+        if (addr==p+0x8c || addr==p+0x90) {
+            *static_cast<uint32_t*>(out)=addr==p+0x8c ? ai : mgr;
+            return true;
+        }
+        return read(addr,out,n);
+    };
+    Reason reason=Ok;
+    for (uint32_t local:{2u,3u,8u,19u}) {
+        slot=local;
+        assert(SoloEligibility(mission,p,index,reason)==SETUP_STARTED && index==slot && reason==Ok);
+    }
+    assert(SoloEligibility(mission,0,index,reason)==SETUP_UNAVAILABLE);
+    assert(SoloEligibility(read,p,index,reason)==SETUP_UNAVAILABLE);
+    for (unsigned mask:{1u,2u,3u}) {
+        ai=mask&1?0x400000:0; mgr=mask&2?0x410000:0;
+        assert(SoloEligibility(mission,p,index,reason)==SETUP_EXISTING);
+    }
+    ai=mgr=0; actual=p+4;
+    assert(SoloEligibility(mission,p,index,reason)==SETUP_ISOLATION_FAILED && reason==PlayerMismatch);
+    puts("PASS: solo eligibility, local campaign slots, existing mission controller and missing player");
     CtrlBlock c{};
     c.nextMode=MODE_FULL;
     for (auto env:{ENV_STOCK,ENV_CORONA}) {

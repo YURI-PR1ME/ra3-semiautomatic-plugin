@@ -11,6 +11,11 @@ $match = $null
 $outcomes = @('idle','starting','disabled','existing','unavailable','failed','ready','isolation-failed')
 try {
     while ($null -ne ($line = $reader.ReadLine())) {
+        if ($line -match '^RA3 Online Adjutant ') {
+            if ($match) { $match; $match=$null }
+            $run=$null
+            continue
+        }
         if ($line -match '^RA3 Adjutant v(\S+) \(([^)]+)\) loaded') {
             if ($match) { $match; $match=$null }
             $run = @{Version=$Matches[1];Build=$Matches[2];GameId=$null;Menu='unreported'}
@@ -23,7 +28,7 @@ try {
             if ($match) { $match }
             $match=[PSCustomObject][ordered]@{
                 Version=$run.Version; GameId=$run.GameId; Build=$run.Build; Mod=$Matches[2]
-                Match=[int]$Matches[1]; Menu=$run.Menu; Client='unknown'; PlayerRoute='unknown'; AiRoute='unknown'; Outcome='pending'
+                Match=[int]$Matches[1]; LocalSlot=$null; Menu=$run.Menu; Client='unknown'; PlayerRoute='unknown'; AiRoute='unknown'; Outcome='pending'
                 Reason='unreported'; Production='unknown'; Mode='unknown'; Ended=$false
                 PlayerSamples=0; AiSamples=0; AiProductionSamples=0; Rejections=0
                 Recalls=0; BornForPlayer=0; BornForAi=0; TacticSamples=0
@@ -32,6 +37,7 @@ try {
         elseif ($line -match '^compat: phase=match seq=(\d+) (.*)$') {
             if ([int]$Matches[1] -ne $match.Match) { continue }
             $details=$Matches[2]
+            if ($details -match '\bsolo-slot=(\d+)') { $match.LocalSlot=[int]$Matches[1] }
             if ($details -match '\bclient=([\w.-]+)') { $match.Client=$Matches[1] }
             if ($details -match '\bplayer-route=([\w-]+)') { $match.PlayerRoute=$Matches[1] }
             if ($details -match '\bai-route=([\w-]+)') { $match.AiRoute=$Matches[1] }

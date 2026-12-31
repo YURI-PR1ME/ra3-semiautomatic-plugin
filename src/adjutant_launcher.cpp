@@ -104,6 +104,10 @@ static HWND g_advance=nullptr;
 #include "launcher_state.h"
 #include "embedded_dlls.h"
 #include "version.h"
+#ifdef RA3_UNIFIED_LAUNCHER
+#include "unified_mode.h"
+static unified::Session g_session;
+#endif
 
 static const wchar_t* kProcName = L"ra3_1.12.game";
 static HWND g_status = nullptr;
@@ -132,7 +136,7 @@ static void ApplyLocalName(HWND hwnd) {
         MessageBoxW(hwnd,L"请填写准确的本机游戏昵称，最多 48 个 UTF-8 字节，首尾不留空格。",L"备用昵称",MB_ICONWARNING);
         return;
     }
-    if (!WriteCtrl(g_pid,WriteNameFromUi,0)) {
+    if (!WriteCtrl(g_pid,WriteNameFromUi,0,sizeof(CtrlBlock))) {
         MessageBoxW(hwnd,L"昵称未应用，请确认副官已加载再试。",L"备用昵称",MB_ICONWARNING);
         return;
     }
@@ -292,6 +296,18 @@ static const EmbeddedDll kEmbeddedDlls[] = {
 };
 
 static const EmbeddedDll* FindEmbeddedDll(LONG build) {
+#ifdef RA3_UNIFIED_LAUNCHER
+    static const EmbeddedDll solo[] = {
+        {BUILD_STEAM, IDR_ADJUTANT_SOLO_STEAM, L"adjutant.dll", "solo-steam-2012"},
+        {BUILD_RETAIL, IDR_ADJUTANT_SOLO_RETAIL, L"adjutant_retail.dll", "solo-retail-2009"},
+    };
+    if (g_session.mode == unified::Mode::None) return nullptr;
+    if (g_session.mode == unified::Mode::Solo) {
+        for (const auto& dll : solo)
+            if (dll.build == build) return &dll;
+        return nullptr;
+    }
+#endif
     for (const auto& dll : kEmbeddedDlls)
         if (dll.build == build) return &dll;
     return nullptr;
@@ -495,7 +511,12 @@ static void ChooseDifficulty() {
 static bool StatusFromGame(DWORD pid) {
     CtrlBlock status{};
     if (!pid || ReadCtrl(&status) != ERROR_SUCCESS) return false;
+#ifdef RA3_UNIFIED_LAUNCHER
+    return ControlVersionOk(status.version) && status.process == (LONG)pid &&
+           unified::fromVersion(status.version) == g_session.mode;
+#else
     return status.version == STATUS_VERSION && status.process == (LONG)pid;
+#endif
 }
 
 // Fallback injection when OpenProcess is denied: SetWindowsHookEx with a
@@ -544,6 +565,9 @@ static bool InjectDll(bool quiet) {
                     L"RA3 AI 副官", MB_ICONERROR);
         return false;
     }
+#ifdef RA3_UNIFIED_LAUNCHER
+    if (pid!=g_pid || !g_session.busy || g_session.mode==unified::Mode::None) return false;
+#endif
     const LONG build = DetectGameBuild(pid);
     const EmbeddedDll* dll = FindEmbeddedDll(build);
     if (!dll) {
@@ -630,15 +654,15 @@ static bool InjectDll(bool quiet) {
 }
 
 // --------------------------------------------------------------------- UI
-static void RefreshUi() {
-    g_pid = FindGamePid();
-    const DWORD err = g_pid ? ReadCtrl(&g_last) : ERROR_FILE_NOT_FOUND;
-    if (!g_pid) g_last = {};
-    const bool module = g_pid && err == ERROR_FILE_NOT_FOUND && IsDllLoaded(g_pid);
-    const Link link = GetLink(g_pid, err, g_last, module);
+#ifdef RA3_UNIFIED_LAUNCHER
+#include "unified_ui.inl"
+#endif
+static void RenderUi(Link link, DWORD err, LONG localEdition, LONG localBuild) {
+#ifdef RA3_UNIFIED_LAUNCHER
+    g_session.update(g_pid,link,g_last.version,g_multipleGames);
+    const bool solo=g_session.mode==unified::Mode::Solo;
+#endif
     const bool ready = link == Link::Ready;
-    const LONG localEdition = (!ready && g_pid) ? DetectGameEdition(g_pid) : -1;
-    const LONG localBuild = (!ready && g_pid) ? DetectGameBuild(g_pid) : BUILD_UNKNOWN;
     static int previous = -1;
     static DWORD previousPid = 0, previousError = 0;
     static LONG previousState = -1, previousSeq = -1, previousNext = -1, previousDiff = -1, previousIssue=-1;
@@ -691,7 +715,9 @@ static void RefreshUi() {
 #endif
     wchar_t buf[640] = {};
     const wchar_t* text = nullptr;
-#ifdef RA3_ONLINE_RECEIVER
+#ifdef RA3_UNIFIED_LAUNCHER
+    const wchar_t* waitPrompt=solo?L"请开始单机遭遇战或新的剧情任务。":L"请进入联机准备房。";
+#elif defined(RA3_ONLINE_RECEIVER)
     const wchar_t* waitPrompt = L"接收器已加载，进入房间后自动发送设置码。";
 #elif defined(RA3_ONLINE_ALPHA) || defined(RA3_ONLINE_BETA)
     const wchar_t* waitPrompt = L"等待开局，请开始一局联机对局。";
@@ -739,6 +765,18 @@ static void RefreshUi() {
             n += swprintf(buf+n,640-n,L"\r\n双人预设已锁定，双方使用同一个程序。");
 #endif
 #elif defined(RA3_ONLINE_BETA)
+#ifdef RA3_UNIFIED_LAUNCHER
+            if (solo) {
+                n += swprintf(buf+n,640-n,L"\r\n下局    %ls    %ls    %ls",
+                    g_last.nextEnabled?L"启用":L"停用",ModeName(g_last.nextMode),
+                    DifficultyName(g_last.nextDifficulty));
+                if (g_last.state==SETUP_READY)
+                    swprintf(buf+n,640-n,L"\r\n本局    %ls    %ls    AI %ls",
+                        ModeName(g_last.curMode),DifficultyName(g_last.curDifficulty),
+                        g_last.aiPaused?L"已暂停":L"运行中");
+                break;
+            }
+#endif
             const auto next=NextSettings(g_last);
             n += swprintf(buf+n,640-n,L"\r\n下局    %ls    %ls    %ls    本槽码 %03u",
                          next.enabled?L"启用":L"停用",ModeName(next.mode),DifficultyName(next.difficulty),next.code());
@@ -779,8 +817,15 @@ static void RefreshUi() {
         case Link::NotLoaded:
             if (localBuild == BUILD_UNKNOWN)
                 swprintf(buf, 640,
-                         L"已找到游戏，但无法确认是 Steam 1.12 还是零售 1.12 构建，未自动加载。\r\n"
+                         L"已找到游戏，但无法确认是 Steam 1.12 还是零售 1.12 构建，未加载。\r\n"
                          L"请核对 Data\\ra3_1.12.game。");
+#ifdef RA3_UNIFIED_LAUNCHER
+            else
+                swprintf(buf,640,L"已找到 %ls%ls。%ls",BuildName(localBuild),
+                         localEdition==0?L" 原版":localEdition==1?L" 日冕 3.259":L"",
+                         g_session.owner==g_pid ? L"正在等待副官状态，请勿重复加载。" :
+                         L"进入主菜单后手动加载。");
+#else
             else if (localEdition == 0)
                 swprintf(buf, 640,
                          L"已找到 %ls 原版。进入主菜单后会自动加载；也可点击「加载副官」。",
@@ -797,6 +842,7 @@ static void RefreshUi() {
                 swprintf(buf, 640,
                          L"已找到 %ls 游戏。进入主菜单后点击「加载副官」。",
                          BuildName(localBuild));
+#endif
             break;
         case Link::Missing: text = L"DLL 已加载，但状态通道尚未建立。\r\n若持续如此，请完全退出游戏后重开，并使用同一套文件。"; break;
         case Link::Denied: text = L"系统拒绝访问副官的状态通道（错误 5）。"; break;
@@ -805,8 +851,12 @@ static void RefreshUi() {
             swprintf(buf, 640, L"读取副官状态失败，Windows 错误码 %lu。", err);
             break;
         case Link::WrongVersion:
+#ifdef RA3_UNIFIED_LAUNCHER
+            swprintf(buf,640,L"游戏端通信版本 %ld 与统一版不兼容，请完全退出游戏后重开。",g_last.version);
+#else
             swprintf(buf, 640, L"通信版本不一致（游戏端 %ld，启动器 %ld）。\r\n请完全退出游戏，使用同一套 DLL 和启动器。",
                      g_last.version, (LONG)STATUS_VERSION);
+#endif
             break;
         case Link::WrongGame: text = L"状态通道属于另一个游戏进程。请检查是否开了两份游戏。"; break;
         case Link::Starting: text = L"已连接，正在等待开局回调就绪。"; break;
@@ -818,6 +868,7 @@ static void RefreshUi() {
             break;
     }
     SetWindowTextW(g_status, text ? text : buf);
+#ifndef RA3_UNIFIED_LAUNCHER
     EnableWindow(g_btnInject, link == Link::NotLoaded);
 #ifdef RA3_ONLINE_MERGE
     static DWORD nameOwner=0;
@@ -828,6 +879,7 @@ static void RefreshUi() {
     }
     EnableWindow(g_nameEdit,ready);
     EnableWindow(g_nameButton,ready);
+#endif
 #endif
 #ifdef RA3_ONLINE_TIMING
     EnableWindow(g_timingChoice,ready);
@@ -841,7 +893,7 @@ static void RefreshUi() {
 #endif
 #ifdef RA3_ONLINE_PRESET
     EnableWindow(g_btnPanel,ready);
-    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !g_last.queue && g_last.cmd==CMD_NONE);
+    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !PausePending(g_last) && g_last.cmd==CMD_NONE);
     SetWindowTextW(g_btnPause,g_last.queue ? L"等待游戏分发" :
                    g_last.aiPaused ? L"恢复本槽 AI" : L"暂停本槽 AI");
 #elif defined(RA3_ONLINE_ALPHA)
@@ -856,7 +908,7 @@ static void RefreshUi() {
     EnableWindow(g_btnDetach, ready && g_last.nextEnabled);
     EnableWindow(g_btnPanel, ready);
 #ifdef RA3_ONLINE_BETA
-    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !g_last.queue && g_last.cmd==CMD_NONE);
+    EnableWindow(g_btnPause,ready && g_last.state==SETUP_READY && !PausePending(g_last) && g_last.cmd==CMD_NONE);
 #else
     EnableWindow(g_btnPause, ready && g_last.state==SETUP_READY);
 #endif
@@ -865,6 +917,7 @@ static void RefreshUi() {
         SendMessageW(g_mode,CB_GETCURSEL,0,0)!=g_last.nextMode)
         SendMessageW(g_mode,CB_SETCURSEL,g_last.nextMode,0);
     EnableWindow(g_combo, ready);
+#ifndef RA3_UNIFIED_LAUNCHER
 #ifdef RA3_ONLINE_BETA
     if (g_btnPause && (g_last.queue || g_last.cmd==CMD_PAUSE_AI || g_last.cmd==CMD_RESUME_AI))
         SetWindowTextW(g_btnPause,L"等待游戏分发");
@@ -873,6 +926,7 @@ static void RefreshUi() {
     if (g_btnPause)
         SetWindowTextW(g_btnPause, g_last.aiPaused ? L"④ 恢复 AI（本局）"
                                                     : L"④ 暂停 AI（本局）");
+#endif
     if (ready && g_combo && !SendMessageW(g_combo,CB_GETDROPPEDSTATE,0,0) && g_last.nextDifficulty >= 0 && g_last.nextDifficulty <= 3) {
         LRESULT cur = SendMessageW(g_combo, CB_GETCURSEL, 0, 0);
         if (cur != g_last.nextDifficulty)
@@ -880,6 +934,9 @@ static void RefreshUi() {
     }
 #endif
 
+#ifdef RA3_UNIFIED_LAUNCHER
+    RefreshUnifiedControls(link,localBuild);
+#else
     // Stock games auto-load at the main menu; the Corona client launch waits
     // for the button as in the verified 2.2 path. The build chooses the DLL.
     static DWORD autoTriedPid = 0;
@@ -903,7 +960,50 @@ static void RefreshUi() {
                     (unsigned long)g_pid, localEdition, localBuild);
         }
     }
+#endif
 }
+
+static void RefreshUi() {
+    g_pid = FindGamePid();
+    const DWORD err = g_pid ? ReadCtrl(&g_last) : ERROR_FILE_NOT_FOUND;
+    if (!g_pid) g_last = {};
+    const bool module = g_pid && err == ERROR_FILE_NOT_FOUND && IsDllLoaded(g_pid);
+    const Link link = GetLink(g_pid, err, g_last, module);
+    const bool detect = g_pid && link!=Link::Ready;
+    RenderUi(link,err,detect ? DetectGameEdition(g_pid) : -1,detect ? DetectGameBuild(g_pid) : BUILD_UNKNOWN);
+}
+
+#ifdef RA3_UNIFIED_LAUNCHER
+static void LoadSelected(HWND hwnd) {
+    if (g_session.busy) return;
+    // Serialize simultaneous clicks in two launcher windows. Re-read the
+    // actual game & controller before honoring a possibly stale button.
+    HANDLE guard=CreateMutexW(nullptr,FALSE,L"Local\\RA3AdjutantLoad");
+    if (!guard) {
+        MessageBoxW(hwnd,L"无法确认加载状态，请重新打开启动器。",L"RA3 AI 副官",MB_ICONWARNING);
+        return;
+    }
+    const DWORD lock=WaitForSingleObject(guard,0);
+    if (lock==WAIT_OBJECT_0 || lock==WAIT_ABANDONED) {
+        const auto chosen=g_session.mode;
+        const DWORD pid=g_pid;
+        RefreshUi();
+        if (pid && pid==g_pid && chosen==g_session.mode && IsWindowEnabled(g_btnInject)) {
+            g_session.busy=true;
+            RefreshUnifiedControls(Link::NotLoaded,BUILD_UNKNOWN);
+            LogLine("unified: pid=%lu mode=%s",pid,chosen==unified::Mode::Solo?"solo":"online");
+            if (InjectDll(false)) {
+                g_session.owner=pid;
+                g_session.loaded=chosen;
+            }
+            g_session.busy=false;
+        }
+        ReleaseMutex(guard);
+    }
+    CloseHandle(guard);
+    RefreshUi();
+}
+#endif
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
@@ -912,13 +1012,22 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_COMMAND:
             switch (LOWORD(wp)) {
+#ifdef RA3_UNIFIED_LAUNCHER
+                case kSoloId:
+                case kOnlineId:
+                    if (HIWORD(wp)==BN_CLICKED && g_session.choose(LOWORD(wp)==kSoloId?
+                            unified::Mode::Solo:unified::Mode::Online)) RefreshUi();
+                    return 0;
+                case 1: if (HIWORD(wp)==BN_CLICKED) LoadSelected(hwnd); return 0;
+#else
                 case 1: InjectDll(false); RefreshUi(); return 0;
+#endif
 #ifdef RA3_ONLINE_MERGE
                 case 31:
                     if (HIWORD(wp)==EN_CHANGE && g_nameButton) SetWindowTextW(g_nameButton,L"应用");
                     return 0;
                 case 32:
-                    if (HIWORD(wp)==BN_CLICKED) ApplyLocalName(hwnd);
+                    if (HIWORD(wp)==BN_CLICKED && IsWindowEnabled(g_nameButton)) ApplyLocalName(hwnd);
                     return 0;
 #endif
 #ifdef RA3_ONLINE_TIMING
@@ -995,8 +1104,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     wc.lpszClassName = L"Ra3AdjutantLauncher";
     RegisterClassExW(&wc);
 
+#ifdef RA3_UNIFIED_LAUNCHER
+    RECT frame={0,0,520,522};
+    AdjustWindowRect(&frame,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,FALSE);
+#endif
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName,
-#ifdef RA3_ONLINE_MERGE
+#ifdef RA3_UNIFIED_LAUNCHER
+    L"RA3 AI 副官 " ADJUTANT_VERSION_WIDE L"  ·  单机与联机",
+#elif defined(RA3_ONLINE_MERGE)
     L"RA3 联机副官 " ADJUTANT_VERSION_WIDE L" · Steam 合并测试",
 #elif defined(RA3_ONLINE_RECEIVER)
     L"RA3 联机设置码接收器 " ADJUTANT_VERSION_WIDE L" · 测试",
@@ -1010,10 +1125,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
     L" · 单文件 · 战网兼容 · Steam / 分发版",
 #endif
                                 WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+#ifdef RA3_UNIFIED_LAUNCHER
+                                CW_USEDEFAULT,CW_USEDEFAULT,frame.right-frame.left,frame.bottom-frame.top,
+#else
                                 CW_USEDEFAULT, CW_USEDEFAULT, 500, 488,
+#endif
                                 nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
-
+#ifdef RA3_UNIFIED_LAUNCHER
+    CreateUnifiedControls(hwnd,inst);
+#else
     g_status = CreateWindowExW(0, L"STATIC", L"",
                                WS_CHILD | WS_VISIBLE | SS_LEFT,
                                16, 12, 460, 110, hwnd, (HMENU)100, inst, nullptr);
@@ -1195,12 +1316,21 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int) {
                     16, 258, 460, 163, hwnd, (HMENU)101, inst, nullptr);
 #endif
 
+#endif
     SetTimer(hwnd, 1, 400, nullptr);
     RefreshUi();
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0)) {
+#ifdef RA3_UNIFIED_LAUNCHER
+        // The legacy control ids 1/2 overlap IDOK and IDCANCEL. Route
+        // keyboard focus only, never turn Esc into "enable next match".
+        if (m.message==WM_KEYDOWN && m.wParam==VK_TAB && IsDialogMessageW(hwnd,&m)) continue;
+#endif
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+#ifdef RA3_UNIFIED_LAUNCHER
+    if (g_uiFont) DeleteObject(g_uiFont);
+#endif
     return 0;
 }

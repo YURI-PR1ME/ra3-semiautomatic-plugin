@@ -4,7 +4,7 @@
 //   * 完整版的游戏内悬浮面板
 //   * AI 难度控制（简单/普通/困难/残酷，来自启动器写入的 nextDifficulty）
 //
-// 仅为单机遭遇战。支持 Steam 1.12（0x50185C01）与零售 1.12（0x4A53BB67）。
+// 单机遭遇战与新开剧情任务共用本地玩家入口。支持 Steam 1.12（0x50185C01）与零售 1.12（0x4A53BB67）。
 
 #include "control.h"
 #include "selection.h"
@@ -98,6 +98,20 @@ static corona::Reason CheckLocalPlayer(Read read, uint32_t player, uint32_t &ind
     return indexed==player ? corona::Ok : corona::PlayerMismatch;
 }
 
+// Single-player missions can assign a scripted ally and use a different
+// slot order. Only the engine's local player is eligible. A mission-owned
+// controller (even a partially initialized one) must remain untouched.
+template<class Read>
+static LONG SoloEligibility(Read read, uint32_t player, uint32_t& index, corona::Reason& reason) {
+    uint32_t ai=0, mgr=0;
+    reason=corona::Ok;
+    if (!player || !read(player+0x8C,&ai,4) || !read(player+0x90,&mgr,4))
+        return SETUP_UNAVAILABLE;
+    if (ai || mgr) return SETUP_EXISTING;
+    reason=CheckLocalPlayer(read,player,index);
+    return reason==corona::Ok ? SETUP_STARTED : SETUP_ISOLATION_FAILED;
+}
+
 // Both editions use the same local ownership test and the same fallback.
 // Never create an AI on a failed isolation/ownership check.
 static bool AcceptMatch(CtrlBlock &ctrl,corona::Reason issue,bool production) {
@@ -125,19 +139,18 @@ static void StartMatch() {
         return;
     }
     uintptr_t p = LocalPlayer();
-    uint32_t ai = 0, mgr = 0;
-    if (!p || !SafeRead((const void*)(p + 0x8C), &ai) ||
-        !SafeRead((const void*)(p + 0x90), &mgr)) {
-        SetupStatus(SETUP_UNAVAILABLE);
-        return;
-    }
-    if (ai || mgr) {
-        SetupStatus(SETUP_EXISTING);
-        return;
-    }
     uint32_t index=0;
-    const auto playerCheck=CheckLocalPlayer(hotkeys::readGame,uint32_t(p),index);
-    if (playerCheck!=corona::Ok) return RejectSetup(playerCheck);
+    corona::Reason playerCheck;
+    const LONG eligibility=SoloEligibility(hotkeys::readGame,uint32_t(p),index,playerCheck);
+    if (eligibility==SETUP_ISOLATION_FAILED) return RejectSetup(playerCheck);
+    if (eligibility!=SETUP_STARTED) {
+        Log("compat: phase=match seq=%ld reason=%s",g_ctrl->tick,
+            eligibility==SETUP_EXISTING?"local-ai-exists":"local-unavailable");
+        SetupStatus(eligibility);
+        return;
+    }
+    Log("compat: phase=match seq=%ld solo-slot=%u",g_ctrl->tick,unsigned(index));
+    uint32_t ai=0,mgr=0;
     battle::client.refresh();
     const auto native=orders::playerRoute(hotkeys::readGame,[](uint32_t){return false;});
     const auto client=orders::playerRoute(hotkeys::readGame,[](uint32_t dest){

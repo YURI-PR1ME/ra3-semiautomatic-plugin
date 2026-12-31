@@ -122,7 +122,7 @@ static void draw(HDC dc) {
     else if (orders::taskError==1) hint=L"按钮操作未确认，请等待或重新点击";
     else if (orders::taskError==2) hint=L"选中单位过多，请选择不超过 253 个单位再点按钮";
 #else
-    else if (!g_ctrl || g_ctrl->state!=SETUP_READY) hint=L"进入已启用副官的遭遇战后可下令";
+    else if (!g_ctrl || g_ctrl->state!=SETUP_READY) hint=L"单机遭遇战或剧情任务中，副官就绪后可下令";
 #endif
     else if (!snapshot) hint=L"战术指令未通过版本检查，原托管功能保持可用";
     else if (!live) hint=L"副官已暂停，X+A 恢复后可下令";

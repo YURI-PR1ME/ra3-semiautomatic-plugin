@@ -1,4 +1,10 @@
-# RA3 副官 2.7.1 · 单文件启动器 · 战网客户端共存测试
+# RA3 AI 副官 2.9.1 · 单机和联机统一测试版
+
+[统一版使用与验证说明](unified.md) · 以 master 的 2.7.1 和 online-test 的 online-merge2 为基础。在主菜单先选择单机或联机，再手动加载。单机用于独自游玩的遭遇战和新开剧情任务，联机保留准备房配置交换与五个战术按钮。切换模式需重启游戏。剧情关卡兼容性仍待实测。
+
+用 PowerShell 7 运行 `./src/build_win32.ps1 -Unified -CompilerDir <MinGW32-bin目录>`，生成 `build/unified/adjutant_launcher.exe`。该选项单独输出，保留 `dist/` 中原有的联机发行版。
+
+## 历史版本与独立构建
 
 > [联机副官合并测试 2 · 五个战术按钮](online-merge2.md) · `2.9.0-online-merge2` · 控制版本 49。
 > `-OnlineMerge` 现在构建这一版：在合并 1.1 的准备房配置、建队前创建和零售 1.12 APT 聊天通道上加入五个战术按钮。零售双端已完成一轮房间、建队和任务同步实测（按钮覆盖仍不完整）；Steam 双机与完整五按钮覆盖仍待补测。

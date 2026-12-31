@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <cstring>
+#include <cstddef>
 #include "corona.h"
 
 // RA3 AI 副官 v2.7.1（Steam / 零售 1.12，原版 / 日冕自动识别）
@@ -15,8 +16,9 @@ static constexpr char kCtrlName[] = "Local\\RA3AdjutantCtrl";
 // Keep the v17 prefix for version detection. The mode is latched at match setup.
 enum : LONG {
     CTRL_MAGIC = 0x52413341,
+    SOLO_VERSION = 32, MERGE_VERSION = 49,
 #if defined(RA3_ONLINE_MERGE)
-    STATUS_VERSION = 49,
+    STATUS_VERSION = MERGE_VERSION,
 #elif defined(RA3_ONLINE_TIMING)
     STATUS_VERSION = 46,
 #elif defined(RA3_ONLINE_RECEIVER)
@@ -28,7 +30,7 @@ enum : LONG {
 #elif defined(RA3_ONLINE_ALPHA)
     STATUS_VERSION = 41,
 #else
-    STATUS_VERSION = 32,
+    STATUS_VERSION = SOLO_VERSION,
 #endif
     SETUP_NONE = 0, SETUP_STARTED, SETUP_DISABLED, SETUP_EXISTING,
     SETUP_UNAVAILABLE, SETUP_FAILED, SETUP_READY, SETUP_ISOLATION_FAILED,
@@ -118,8 +120,31 @@ static inline OnlineSettings NextSettings(const CtrlBlock& b) {
 }
 #endif
 
+// The two game modules retain their original ABIs. The combined launcher
+// shares only the prefix through "build". The name mailbox is merge-only.
+#ifdef RA3_UNIFIED_LAUNCHER
+static constexpr size_t kControlBytes = offsetof(CtrlBlock, nameBusy);
+static_assert(kControlBytes == 80, "unexpected single-player prefix");
+#else
+static constexpr size_t kControlBytes = sizeof(CtrlBlock);
+#endif
+static inline bool ControlVersionOk(LONG version) {
+#ifdef RA3_UNIFIED_LAUNCHER
+    return version == SOLO_VERSION || version == MERGE_VERSION;
+#else
+    return version == STATUS_VERSION;
+#endif
+}
+
+#ifdef RA3_ONLINE_BETA
+static inline bool PausePending(const CtrlBlock& b) {
+    // In 2.7.1 queue merely indicates that the AI has work to do.
+    return b.version != SOLO_VERSION && b.queue != 0;
+}
+#endif
+
 static inline bool SetMode(CtrlBlock* block,DWORD pid,LONG mode) {
-    if (!block || block->magic!=CTRL_MAGIC || block->version!=STATUS_VERSION ||
+    if (!block || block->magic!=CTRL_MAGIC || !ControlVersionOk(block->version) ||
         !pid || block->process!=(LONG)pid || block->installed!=1 ||
         (mode!=MODE_FULL && mode!=MODE_SELECTED)) return false;
     InterlockedExchange(&block->nextMode, mode);
@@ -128,14 +153,14 @@ static inline bool SetMode(CtrlBlock* block,DWORD pid,LONG mode) {
 
 // The launcher changes only a preference in shared memory, not an engine object.
 static inline bool SetNext(CtrlBlock* block, DWORD pid, bool enabled) {
-    if (!block || block->magic != CTRL_MAGIC || block->version != STATUS_VERSION ||
+    if (!block || block->magic != CTRL_MAGIC || !ControlVersionOk(block->version) ||
         !pid || block->process != (LONG)pid || block->installed != 1) return false;
     InterlockedExchange(&block->nextEnabled, enabled ? 1 : 0);
     return true;
 }
 
 static inline bool SetDifficulty(CtrlBlock* block, DWORD pid, LONG difficulty) {
-    if (!block || block->magic != CTRL_MAGIC || block->version != STATUS_VERSION ||
+    if (!block || block->magic != CTRL_MAGIC || !ControlVersionOk(block->version) ||
         !pid || block->process != (LONG)pid || block->installed != 1) return false;
     if (difficulty < DIFF_EASY || difficulty > DIFF_BRUTAL) return false;
     InterlockedExchange(&block->nextDifficulty, difficulty);
@@ -143,12 +168,12 @@ static inline bool SetDifficulty(CtrlBlock* block, DWORD pid, LONG difficulty) {
 }
 
 static inline bool SetCmd(CtrlBlock* block, DWORD pid, LONG cmd) {
-    if (!block || block->magic != CTRL_MAGIC || block->version != STATUS_VERSION ||
+    if (!block || block->magic != CTRL_MAGIC || !ControlVersionOk(block->version) ||
         !pid || block->process != (LONG)pid || block->installed != 1) return false;
 #ifdef RA3_ONLINE_BETA
     // Beta uses queue as a local pause-pending indicator, not a game queue.
     if (cmd==CMD_PAUSE_AI || cmd==CMD_RESUME_AI) {
-        if (block->state!=SETUP_READY || block->queue ||
+        if (block->state!=SETUP_READY || PausePending(*block) ||
             (cmd==CMD_PAUSE_AI)==bool(block->aiPaused)) return false;
     } else if (cmd!=CMD_TOGGLE_PANEL) return false;
     return InterlockedCompareExchange(&block->cmd,cmd,CMD_NONE)==CMD_NONE;
@@ -164,10 +189,10 @@ static inline DWORD ReadCtrl(CtrlBlock* out) {
     ZeroMemory(out, sizeof(*out));
     HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, kCtrlName);
     if (!h) return GetLastError();
-    const void* p = MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(*out));
+    const void* p = MapViewOfFile(h, FILE_MAP_READ, 0, 0, kControlBytes);
     DWORD result = p ? ERROR_SUCCESS : GetLastError();
     if (p) {
-        std::memcpy(out, p, sizeof(*out));
+        std::memcpy(out, p, kControlBytes);
         UnmapViewOfFile(p);
         if (out->magic != CTRL_MAGIC) result = ERROR_INVALID_DATA;
     }
@@ -175,11 +200,12 @@ static inline DWORD ReadCtrl(CtrlBlock* out) {
     return result;
 }
 
-static inline bool WriteCtrl(DWORD pid, bool (*mutate)(CtrlBlock*, DWORD, LONG), LONG value) {
+static inline bool WriteCtrl(DWORD pid, bool (*mutate)(CtrlBlock*, DWORD, LONG), LONG value,
+                             size_t bytes = kControlBytes) {
     HANDLE h = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, kCtrlName);
     if (!h) return false;
     auto block = static_cast<CtrlBlock*>(
-        MapViewOfFile(h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(CtrlBlock)));
+        MapViewOfFile(h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, bytes));
     const bool ok = block ? mutate(block, pid, value) : false;
     if (block) UnmapViewOfFile(block);
     CloseHandle(h);
@@ -218,7 +244,7 @@ static inline Link GetLink(DWORD pid, DWORD result, const CtrlBlock& status, boo
     if (result == ERROR_INVALID_DATA) return Link::Invalid;
     if (result != ERROR_SUCCESS) return Link::ReadFailed;
     if (status.magic != CTRL_MAGIC) return Link::Invalid;
-    if (status.version != STATUS_VERSION) return Link::WrongVersion;
+    if (!ControlVersionOk(status.version)) return Link::WrongVersion;
     if (status.process != (LONG)pid) return Link::WrongGame;
     if (status.installed < 0) return Link::SetupFailed;
     return status.installed == 1 ? Link::Ready : Link::Starting;

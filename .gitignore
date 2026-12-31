@@ -17,3 +17,9 @@ receiver_identity.ini
 /build/retail/online_tactics_test.exe
 /build/steam/online_tactics_panel_test.exe
 /build/retail/online_tactics_panel_test.exe
+
+# Unified launcher (the original dist release remains independent)
+/build/unified/
+/build/unified-tests/
+/build/beta-report/
+/build/unified-report/
